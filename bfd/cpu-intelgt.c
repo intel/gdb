@@ -22,25 +22,9 @@
 #include "bfd.h"
 #include "libbfd.h"
 
-static void *
-bfd_arch_intelgt_fill (bfd_size_type count,
-		       bool is_bigendian ATTRIBUTE_UNUSED,
-		       bool code)
-{
-  void *fill = bfd_malloc (count);
-
-  if (fill != NULL)
-    {
-      /* nop on gen is 0x7e.  */
-      memset (fill, code ? 0x7e : 0, count);
-    }
-
-  return fill;
-}
-
 const bfd_arch_info_type bfd_intelgt_arch =
   {
-    64, /* 64 bits in a word.  */
+    32, /* 64 bits in a word.  */
     64, /* 64 bits in an address.  */
     8,  /* 8 bits in a byte.  */
     bfd_arch_intelgt, /* Architecture.  */
@@ -51,7 +35,7 @@ const bfd_arch_info_type bfd_intelgt_arch =
     true, /* Default machine for this architecture.  */
     bfd_default_compatible, /* Check for compatibility.  */
     bfd_default_scan, /* Check for an arch and mach hit.  */
-    bfd_arch_intelgt_fill, /* Allocate and fill bfd.  */
+    bfd_arch_default_fill, /* Allocate and fill bfd.  */
     NULL, /* Pointer to next.  */
     0 /* Maximum offset of a reloc from the start of an insn.  */
   };

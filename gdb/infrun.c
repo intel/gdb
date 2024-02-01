@@ -8036,6 +8036,15 @@ process_event_stop_test (struct execution_control_state *ecs)
 	  keep_going (ecs);
 	  return;
 	}
+      else if (skip_trampoline_functions && in_trampoline_code (stop_pc))
+	{
+	  /* While reverse stepping if we are in trampoline code
+	     we will just continue single step in the hope of leaving the
+	     trampoline again soon.  Uses in_trampoline_code() to detect
+	     both inline and concrete trampolines.  */
+	  keep_going (ecs);
+	  return;
+	}
     }
 
   /* This always returns the sal for the inner-most frame when we are in a

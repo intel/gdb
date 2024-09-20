@@ -4564,6 +4564,14 @@ intelgt_value_of_framedesc_user_reg (const frame_info_ptr &frame,
   return result;
 }
 
+/* Pagefaults are reported imprecisely.  */
+
+static bool
+intelgt_imprecise_pagefault_reporting ()
+{
+  return true;
+}
+
 /* Architecture initialization.  */
 
 static gdbarch *
@@ -4777,6 +4785,9 @@ Device vendor id and target id not found in intelgt target description."));
   set_gdbarch_displaced_step_hw_singlestep
     (gdbarch, intelgt_displaced_step_hw_singlestep);
   set_gdbarch_report_signal_info (gdbarch, intelgt_report_signal_info);
+
+  set_gdbarch_imprecise_pagefault_reporting
+    (gdbarch, intelgt_imprecise_pagefault_reporting);
 
   return gdbarch;
 }

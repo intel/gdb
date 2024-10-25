@@ -2622,8 +2622,7 @@ user_visible_resume_ptid (int step)
     return inferior_ptid;
 
   /* User-settable 'scheduler' mode requires solo thread resume.  */
-  if (target_record_will_replay (ptid_t (inferior_ptid.pid ()),
-				 execution_direction))
+  if (target_record_will_replay (inferior_ptid, execution_direction))
     {
       if (schedlock_applies_to_opts (schedlock.replay, step, tp))
 	return inferior_ptid;
@@ -3385,16 +3384,14 @@ notify_about_to_proceed (int step)
 void
 clear_proceed_status (int step)
 {
-  /* With scheduler-locking replay, stop replaying other threads if we're
-     not replaying the user-visible resume ptid.
+  /* With scheduler-locking replay, stop replaying other threads in the
+     same process if we're not replaying the selected thread.
 
      This is a convenience feature to not require the user to explicitly
      stop replaying the other threads.  We're assuming that the user's
      intent is to resume tracing the recorded process.  */
   if (!non_stop && schedlock_applies_to_opts (schedlock.replay, step)
-      && target_record_is_replaying (minus_one_ptid)
-      && !target_record_will_replay (user_visible_resume_ptid (step),
-				     execution_direction))
+      && !target_record_will_replay (inferior_ptid, execution_direction))
     target_record_stop_replaying ();
 
   if (!non_stop && inferior_ptid != null_ptid)

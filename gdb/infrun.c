@@ -3492,7 +3492,7 @@ static bool
 schedlock_applies (thread_info *tp)
 {
   bool step = tp->control.stepping_command;
-  bool is_replay = target_record_will_replay (minus_one_ptid,
+  bool is_replay = target_record_will_replay (tp->ptid,
 					      tp->control.execution_direction);
   schedlock_options &opts = is_replay ? schedlock.replay : schedlock.normal;
   return schedlock_applies_to_opts (opts, step, tp);

@@ -132,6 +132,7 @@ class MeasurementProcessTime(Measurement):
         process_time = time.process_time() - self.start_time
         self.result.record(id, process_time)
 
+
 class MeasurementWallTime(Measurement):
     """Measurement on Wall time."""
 

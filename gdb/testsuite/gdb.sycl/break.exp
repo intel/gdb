@@ -279,8 +279,14 @@ foreach device $sycl_device_list {
 		}
 		-re -wrap "$inferior_exited_re normally.*" {
 		    gdb_assert {$bp_6 eq 1} "$gdb_test_name: kernel.6"
+		    if {[require_sycl_device "$device" "cpu" "Intel*"]} {
+			setup_kfail "JIRA IGDB/7084" "*-*-*"
+		    }
 		    gdb_assert {$bp_7 eq 1} "$gdb_test_name: kernel.7"
 		    gdb_assert {$bp_8 eq 0} "$gdb_test_name: kernel.8"
+		    if {[require_sycl_device "$device" "cpu" "Intel*"]} {
+			setup_kfail "JIRA IGDB/7084" "*-*-*"
+		    }
 		    gdb_assert {$bp_9 eq 2} "$gdb_test_name: kernel.9"
 		    pass "$gdb_test_name: exited normally"
 		}

@@ -1,0 +1,111 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# Check write pagefault detection in a multithreaded kernel.
+
+load_lib sycl.exp
+
+standard_testfile .cpp
+
+set sycl_device_list [init_sycl_devices_list]
+if {[llength $sycl_device_list] == 0} {
+    unsupported "target does not support SYCL"
+    return 0
+}
+
+set fill "\[^\r\n\]*"
+
+set fourth_ln [gdb_get_line_number "func-fourth"]
+set third_ln [gdb_get_line_number "func-third"]
+set second_ln [gdb_get_line_number "func-second"]
+set first_ln [gdb_get_line_number "func-first"]
+set kernel_ln [gdb_get_line_number "kernel-line"]
+
+proc run { pf_threads } {
+    set rsssf "received signal SIGSEGV, Segmentation fault"
+    set first_thread ""
+    gdb_test_multiple "continue" "hit the pagefault" {
+	-re -wrap "Thread (\[2-9\]\.$::decimal) $rsssf.*" {
+	    set first_thread $expect_out(1,string)
+	}
+    }
+
+    # Wait some time, to let all the crashing threads stop.
+    sleep 5
+
+    gdb_test "thread $first_thread" \
+	"Switching to thread $first_thread.*"
+    gdb_test "backtrace 6" \
+	[multi_line \
+	    "#0$::fill pf $::fill at $::srcfile:\[0-9\]+" \
+	    "#1$::fill fourth $::fill at $::srcfile:$::fourth_ln" \
+	    "#2$::fill third $::fill at $::srcfile:$::third_ln" \
+	    "#3$::fill second $::fill at $::srcfile:$::second_ln" \
+	    "#4$::fill first $::fill at $::srcfile:$::first_ln" \
+	    "#5$::fill kernel$::fill at $::srcfile:$::kernel_ln.*"] \
+	"backtrace in first stopped thread"
+
+    set stopped_threads [get_stopped_threads $::srcfile "\[0-9\]+"]
+    set stopped_count [llength $stopped_threads]
+    gdb_assert { $stopped_count == $pf_threads } "stopped threads"
+
+    # Iterate all stopped threads.
+    foreach t $stopped_threads {
+	with_test_prefix "thread $t" {
+	    gdb_test "thread $t" \
+		[multi_line \
+		    "Switching to thread $t.*" \
+		    "#0$::fill pf $::fill at $::srcfile:\[0-9\]+.*"]
+
+	    # Work items of crashing threads must be less than
+	    # (SUB_GROUP_SIZE * $pf_threads)
+	    set wid [get_integer_valueof "myWid" 0]
+	    set sub_group_sz [get_integer_valueof "sub_group_size" 0]
+	    gdb_assert { $wid < ($sub_group_sz * $pf_threads) }
+	}
+    }
+}
+
+foreach device $sycl_device_list {
+    if {![require_sycl_device "$device" "gpu" "Intel*"]
+	|| [is_xe_hpg $device]} {
+	unsupported "test requires a GPU with pagefault support"
+	continue
+    }
+
+    sycl_with_intelgt_lock $device {
+	# 'pf_threads' defines how many threads will trigger a pagefault.
+	foreach_with_prefix pf_threads {1 5} {
+	    set opts {}
+	    lappend opts "sycl" "debug"
+	    lappend opts "additional_flags=-DPF_THREADS=${pf_threads}"
+	    if {[build_executable "failed to compile $srcfile" "$testfile" \
+		$srcfile $opts]} {
+	    return -1
+	    }
+
+	    clean_restart "${testfile}"
+
+	    # Stop only the crashing threads.
+	    gdb_test_no_output "set non-stop on"
+
+	    if {![sycl_start $device]} {
+		continue
+	    }
+
+	   run $pf_threads
+	}
+    }
+}

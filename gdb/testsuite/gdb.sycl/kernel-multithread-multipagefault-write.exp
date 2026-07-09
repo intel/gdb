@@ -47,15 +47,18 @@ proc run { pf_threads } {
 
     gdb_test "thread $first_thread" \
 	"Switching to thread $first_thread.*"
-    gdb_test "backtrace 6" \
-	[multi_line \
-	    "#0$::fill pf $::fill at $::srcfile:\[0-9\]+" \
-	    "#1$::fill fourth $::fill at $::srcfile:$::fourth_ln" \
-	    "#2$::fill third $::fill at $::srcfile:$::third_ln" \
-	    "#3$::fill second $::fill at $::srcfile:$::second_ln" \
-	    "#4$::fill first $::fill at $::srcfile:$::first_ln" \
-	    "#5$::fill kernel$::fill at $::srcfile:$::kernel_ln.*"] \
-	"backtrace in first stopped thread"
+    # Without the IGC-fix in GSD-10020, 'first_thread' didn't stop in the
+    # right function, or it may be a false-positive (non-crashing thread).
+    setup_kfail "JIRA GSD/10020" "*-*-*"
+    gdb_test_multiple "backtrace 1" "backtrace in first stopped thread" {
+	-re -wrap "#0$::fill pf $::fill at $::srcfile:\[0-9\]+.*" {
+	    pass $gdb_test_name
+	}
+	-re -wrap {} {
+	    fail $gdb_test_name
+	    return
+	}
+    }
 
     set stopped_threads [get_stopped_threads $::srcfile "\[0-9\]+"]
     set stopped_count [llength $stopped_threads]
@@ -96,16 +99,21 @@ foreach device $sycl_device_list {
 	    return -1
 	    }
 
-	    clean_restart "${testfile}"
+	    # Without the IGC-fix in GSD-10020, BarrierWA must be explicitly
+	    # enabled even if optimization is disabled.
+	    save_vars { env(IGC_VISAOptions) } {
+		set env(IGC_VISAOptions) "-enableBarrierWA"
+		clean_restart "${testfile}"
 
-	    # Stop only the crashing threads.
-	    gdb_test_no_output "set non-stop on"
+		# Stop only the crashing threads.
+		gdb_test_no_output "set non-stop on"
 
-	    if {![sycl_start $device]} {
-		continue
+		if {![sycl_start $device]} {
+		    continue
+		}
+
+		run $pf_threads
 	    }
-
-	   run $pf_threads
 	}
     }
 }

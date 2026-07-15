@@ -1,0 +1,428 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# Test offline debugging application which offloads multiple kernels in
+# parallel and kernels have different GRF sizes.  Since this testfile
+# uses CoreGen, it builds and runs only on XE_HPC platform.
+#
+
+load_lib sycl.exp
+
+standard_testfile .cpp
+
+# This testsuite uses ocloc compiler.
+if {[catch {exec which ocloc}]} {
+    unsupported "ocloc compiler not found"
+    return 0
+}
+
+# This testsuite does not rely on SYCL, but it uses functions in
+# sycl.exp as a convenient way to get a list of available GPU devices.
+set sycl_device_list [init_sycl_devices_list]
+if {[llength $sycl_device_list] == 0} {
+    unsupported "target does not support SYCL"
+    return 0
+}
+
+# Set path to coregen.
+if {[catch {set coregen_app [exec which coregen]}]} {
+    unsupported "coregen app not found"
+    return 0
+}
+
+# Build fails unless CPLUS_INCLUDE_PATH includes path to
+# 'level_zero/ze_api.h' and LIBRARY_PATH includes path to
+# 'libze_loader.so'.
+if {[build_executable "failed to compile $srcfile" \
+    "$binfile" $srcfile {c++ optimize=-O0 debug ldflags=-lze_loader}]} {
+    return -1
+}
+
+set fill "\[^\r\n\]+"
+set fill2 "\[^\r\n\]*"
+set ws "\\s+"
+
+set infinite_loop_cl "grf-l0-infinite-loop.cl"
+set pagefault_cl "grf-l0-pagefault.cl"
+
+set output_path [standard_output_file ""]
+set src_path [file dirname [file normalize [info script]]]
+if {[catch {set working_path [pwd]} err]} {
+    fail "Error getting current directory: $err"
+    return -1
+}
+
+# Clear any previous error captures, and return the number of cards
+# found by coregen.
+proc reset_error_captures {} {
+    set cards ""
+    set cards_line 0
+
+    if {[catch {set output [exec $::coregen_app --version]} errmsg] != 0} {
+	verbose -log "Getting version failed with message:\n$errmsg\n"
+	fail "reset error captures"
+	return 0
+    }
+
+    verbose -log "CoreGen version:\n$output\n"
+    if {[catch {set output [exec $::coregen_app --log-level=2 \
+			    --output-path=$::output_path]} errmsg] != 0} {
+	verbose -log "Reset error capture failed with message:\n$errmsg\n"
+	fail "reset error captures"
+	return 0
+    }
+
+    verbose -log "Reset error capture:\n$output\n"
+    set lines [split $output "\n"]
+    foreach line $lines {
+	if {[regexp {Error capture copied at '(.*)'} $line -> file]} {
+	    exec rm $file
+	} elseif {[regexp {Found (.*) card\(s\)} $line -> cards]} {
+	    incr cards_line
+	}
+    }
+
+    if {[gdb_assert {"$cards_line" == "1"} "num cards appeared once"]} {
+	# We come to this proc only if the host has at least one GPU card.
+	# If coregen failed to find any cards, it must be due missing read
+	# permissions to error captures.
+	gdb_assert {"$cards" != "0"} \
+	    "card(s) found, permissions to read error captures"
+	return $cards
+    } else {
+	return 0
+    }
+}
+
+# Copy error capture(s) to errorfile(s) in the output path.
+proc copy_error_captures {} {
+    set error_captures {}
+
+    if {[catch {set output [exec $::coregen_app \
+				 --output-path=$::output_path]} \
+	       errmsg]} {
+	verbose -log "Copy error capture:\n$errmsg\n"
+	fail "copy error captures"
+	return {}
+    }
+    verbose -log "Copy error capture:\n$output\n"
+    set lines [split $output "\n"]
+    set errorfiles 0
+    foreach line $lines {
+	if {[regexp {Error capture copied at '(.*)'} $line -> file]} {
+	    incr errorfiles
+	    gdb_assert {[string first "$::output_path" $file] == 0} \
+		"errorfile $errorfiles at output path"
+	    lappend error_captures $file
+	}
+    }
+    return $error_captures
+}
+
+# Translate errorfile to a corefile.
+proc translate_error_capture {errorfile} {
+    set corefile "invalid"
+    set crash_reason_line 0
+    set translated_line 0
+
+    if {[catch {set output [exec $::coregen_app \
+				     --output-path=$::output_path $errorfile \
+				     --all-active-threads=true]} \
+	       errmsg]} {
+	verbose -log "Translate error capture:\n$errmsg\n"
+	fail "translate error captures"
+	return ""
+    }
+    verbose -log "Translate error capture:\n$output\n"
+    set lines [split $output "\n"]
+    foreach line $lines {
+	if {[regexp {Crash reason\: page fault \@ } $line ]} {
+	    incr crash_reason_line
+	} elseif {[regexp {Translated '.*' to '(.*)'} $line -> corefile]} {
+	    incr translated_line
+	}
+    }
+
+    if {![gdb_assert {"$crash_reason_line" == "1"} "crash reason found"]
+	|| ![gdb_assert {"$translated_line" == "1"} "one corefile generated"]
+	|| ![gdb_assert {[string first "$::output_path" $corefile] == 0} \
+		"corefile at output path"]} {
+	return ""
+    }
+
+    return $corefile
+}
+
+# Check GRF and FRAMEDESC registers on the given thread.
+proc test_regs {lastreg return_address} {
+    # Compare GRF register with FRAMEDESC register.
+    set return_ip \
+	[get_hexadecimal_valueof "\$framedesc.return_ip" "-1"]
+    set return_callmask \
+	[get_hexadecimal_valueof "\$framedesc.return_callmask" "-1"]
+    set be_sp [get_hexadecimal_valueof "\$framedesc.be_sp" "-1"]
+    set be_fp [get_hexadecimal_valueof "\$framedesc.be_fp" "-1"]
+    gdb_test_multiple "print /x ${lastreg}" "print /x ${lastreg}" {
+	-re " = \{($::hex), ($::hex), ($::hex), ($::hex), .*" {
+	    gdb_assert {$return_ip \
+			== $expect_out(1,string)} "return_ip"
+	    gdb_assert {$return_callmask \
+			== $expect_out(2,string)} "return_callmask"
+	    gdb_assert {$be_sp == $expect_out(3,string)} "be_sp"
+	    gdb_assert {$be_fp == $expect_out(4,string)} "be_fp"
+	}
+	-re -wrap "" {
+	    fail $gdb_test_name
+	}
+    }
+
+    # Current return address is at (scrbase0 + framedesc.be_fp).
+    set scrbase0 [get_hexadecimal_valueof "\$scrbase0" "0"]
+    gdb_assert {$scrbase0 != 0} "address of thread's scratch base area"
+    gdb_assert {$be_fp != 0} "offset to return address"
+    set ret_addr_ptr [expr {$scrbase0 + $be_fp}]
+    set ret_addr [get_hexadecimal_valueof "*$ret_addr_ptr" "0"]
+    gdb_assert { [expr $ret_addr] == [expr $return_address] } "return address"
+}
+
+# Open the given corefile for testing.
+proc read_corefile {corefile pf_lastreg il_lastreg} {
+    # Load the core file into debugger, and try some commands.
+    clean_restart
+    gdb_test "target core $corefile" \
+	     [multi_line \
+		"Core was generated by \\`grf-l0\\'\\." \
+		"Program terminated with signal SIGSEGV, Segmentation fault.*" \
+		"#0$::ws$::fill2 pagefault_func3 $::fill$::pagefault_cl:$::decimal" \
+		"$::decimal${::ws}n = num;.*"] \
+	"load corefile"
+
+    set threads [get_integer_valueof "\$_inferior_thread_count" 0]
+    if {[gdb_assert {$threads == 2} "threads count"]} {
+	# Coregen adds crashed threads first, so we know thread 1 crashed.
+	with_test_prefix "pf" {
+	    gdb_test "thread 1" "Switching to thread 1.*"
+
+	    # Test backtrace on the pagefault thread.
+	    set frames 0
+	    set return_address 0
+	    set line_end "${::fill} ${::pagefault_cl}:${::decimal}"
+	    gdb_test_multiple "backtrace 4" "backtrace" {
+		-re "#0$::ws$::fill2 pagefault_func3 $line_end" {
+		    incr frames
+		    exp_continue
+		}
+		-re "#1${::ws}($::hex) in pagefault_func2 $line_end" {
+		    incr frames
+		    set addr $expect_out(1,string)
+		    # Return address is a 16-digit hexadecimal (plus "0x").
+		    # Take the 8 least significant digits, so test_regs
+		    # can compare it with the value in FRAMEDESC.
+		    gdb_assert { [string length $addr] == 18 }
+		    set return_address "0x[string range $addr end-7 end ]"
+		    gdb_assert {[expr $return_address] != 0}
+		    exp_continue
+		}
+		-re "#2$::ws$::fill2 pagefault_func1 $line_end" {
+		    incr frames
+		    exp_continue
+		}
+		-re "#3$::ws$::fill2 kernel_pagefault $line_end" {
+		    incr frames
+		    exp_continue
+		}
+		-re -wrap "" {
+		    gdb_assert { $frames == 4 }
+		}
+	    }
+
+	    test_regs $pf_lastreg $return_address
+	}
+	with_test_prefix "infinite" {
+	    gdb_test "thread 2" "Switching to thread 2.*"
+
+	    # Test backtrace on the infinite thread.
+	    set frames 0
+	    set return_address 0
+	    set line_end "${::fill} ${::infinite_loop_cl}:${::decimal}"
+	    gdb_test_multiple "backtrace 4" "backtrace" {
+		-re "#0$::ws$::fill2 infinite_loop_func3 $line_end" {
+		    incr frames
+		    exp_continue
+		}
+		-re "#1${::ws}($::hex) in infinite_loop_func2 $line_end" {
+		    incr frames
+		    set addr $expect_out(1,string)
+		    # Return address is a 16-digit hexadecimal (plus "0x").
+		    # Take the 8 least significant digits, so test_regs
+		    # can compare it with the value in FRAMEDESC.
+		    gdb_assert { [string length $addr] == 18 }
+		    set return_address "0x[string range $addr end-7 end ]"
+		    gdb_assert {[expr $return_address] != 0}
+		    exp_continue
+		}
+		-re "#2$::ws$::fill2 infinite_loop_func1 $line_end" {
+		    incr frames
+		    exp_continue
+		}
+		-re "#3$::ws$::fill2 kernel_infinite_loop $line_end" {
+		    incr frames
+		    exp_continue
+		}
+		-re -wrap "" {
+		    gdb_assert { $frames == 4 }
+		}
+	    }
+
+	    test_regs $il_lastreg $return_address
+	}
+    }
+}
+
+proc trigger_pagefault {pf_lastreg il_lastreg} {
+    # Reset previous error captures (if any).
+    if {[reset_error_captures] == 0} {
+	# Cannot access path or insufficient permissions.
+	return
+    }
+
+    # Trigger a pagefault.
+    if {[catch {[exec $::binfile]} errmsg]} {
+	verbose -log "Application output:\n$errmsg\n"
+    } else {
+	fail "Application triggers a pagefault"
+	return
+    }
+
+    # Copy error captures to local folder.
+    set errorfiles [copy_error_captures]
+    if {[gdb_assert {1 == [llength $errorfiles]} \
+	    "got one errorfile"]} {
+	# Translate the error capture to a corefile.
+	set errorfile [lindex $errorfiles 0]
+	set corefile [translate_error_capture $errorfile]
+	if {"$corefile" == ""} {
+	    # If corefile was not translated,
+	    # skip rest of the tests.
+	    return
+	}
+
+	# Read the corefile.
+	read_corefile $corefile $pf_lastreg $il_lastreg
+    }
+}
+
+# Build a kernel.
+proc build_cl {src_file grfsize out_path out_file} {
+    if {[file exists ${out_path}/${out_file}.bin]} {
+	# File already exists.
+	return 1;
+    }
+
+    set src $::src_path/$src_file
+    set arg_grf_size "-cl-intel-${grfsize}-GRF-per-thread";
+
+    # Build command
+    set cmd [concat "ocloc compile " \
+		    "-file \"${src}\" " \
+		    "-out_dir \"${out_path}\" " \
+		    "-output_no_suffix " \
+		    "-output \"$out_file\" " \
+		    "-options \"-g  -cl-opt-disable\" " \
+		    "-device pvc " \
+		    "-internal_options \"$arg_grf_size\""]
+
+    # Make the build
+    verbose -log "Build command : $cmd"
+    set testname "build $out_file"
+    if {[catch {set output [eval exec $cmd]} errmsg] != 0} {
+	verbose -log "Build output:\n$errmsg\n"
+	fail $testname
+	return -1
+    }
+    verbose -log "Build output:\n$output\n"
+    if {[string first "Build succeeded." $output] != 0} {
+	fail $testname
+	return -1
+    }
+    pass $testname
+
+    return 0
+}
+
+save_vars { env(ZE_FLAT_DEVICE_HIERARCHY) } {
+    # Define the device hierarchy environment variable at this level here
+    # to have it available for both the debugger and the application.
+    foreach_with_prefix ze_hierarchy "FLAT COMBINED" {
+	# Note: COMPOSITE hierarchy doesn't support grf-l0.
+	set env(ZE_FLAT_DEVICE_HIERARCHY) $ze_hierarchy
+
+	foreach device $sycl_device_list {
+	    if {![require_sycl_device "$device" "gpu" "Intel*"]
+		|| ![is_xe_hpc $device]} {
+		continue
+	    }
+
+	    sycl_with_intelgt_lock $device {
+		# Set ZEX_NUMBER_OF_CCS to force kernels to different engines.
+		save_vars { env(ZEX_NUMBER_OF_CCS) } {
+		    set env(ZEX_NUMBER_OF_CCS) "0:2,1:2"
+
+		    # Test with 128 and 256 GRF registers.
+		    # Run the test twice, first pagefault thread has 128 GRF
+		    # registers and then 256 GRF registers.
+		    set test_configs [list \
+			[list "128" "256" "\$r127" "\$r255"] \
+			[list "256" "128" "\$r255" "\$r127"]]
+
+		    foreach test_config $test_configs {
+			lassign $test_config pf_grfsize il_grfsize \
+					     pf_lastreg il_lastreg
+
+			# Build the pagefault kernel.
+			set grf_l0_pagefault_bin "pagefault_${pf_grfsize}"
+			if {[build_cl $::pagefault_cl $pf_grfsize \
+				      $::output_path \
+				      $grf_l0_pagefault_bin] == -1} {
+			  continue
+			}
+			set env(GRF_L0_PAGEFAULT_BIN) \
+				"${::output_path}/${grf_l0_pagefault_bin}.bin"
+
+			# Build the infinite_loop kernel.
+			set grf_l0_infinite_bin "infinite_${il_grfsize}"
+			if {[build_cl $::infinite_loop_cl $il_grfsize \
+				      $::output_path \
+				      $grf_l0_infinite_bin] == -1} {
+			  continue
+			}
+			set env(GRF_L0_INFINITE_BIN) \
+				"${::output_path}/${grf_l0_infinite_bin}.bin"
+
+			with_test_prefix "pf_grfsize=$pf_grfsize" {
+
+			    # Only Mode 2 supports multiple contexts.
+			    save_vars { env(ZET_ENABLE_PROGRAM_DEBUGGING) } {
+				set env(ZET_ENABLE_PROGRAM_DEBUGGING) "2"
+
+				trigger_pagefault $pf_lastreg $il_lastreg
+			    }
+			}
+		    }
+		}
+	    }
+	}
+    }
+}

@@ -15,7 +15,7 @@
    You should have received a copy of the GNU General Public License
    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-   Test program for APX Extended GPRs (EGPRs).  */
+   Test program for Intel APX Extended GPRs (EGPRs).  */
 
 long data[] = {
   0x0000000004030201,
@@ -39,23 +39,6 @@ long data[] = {
 int
 main (int argc, char **argv)
 {
-  register long r16 asm ("r16");
-  register long r17 asm ("r17");
-  register long r18 asm ("r18");
-  register long r19 asm ("r19");
-  register long r20 asm ("r20");
-  register long r21 asm ("r21");
-  register long r22 asm ("r22");
-  register long r23 asm ("r23");
-  register long r24 asm ("r24");
-  register long r25 asm ("r25");
-  register long r26 asm ("r26");
-  register long r27 asm ("r27");
-  register long r28 asm ("r28");
-  register long r29 asm ("r29");
-  register long r30 asm ("r30");
-  register long r31 asm ("r31");
-
   asm ("mov 0(%0), %%r16\n\t"
        "mov 8(%0), %%r17\n\t"
        "mov 16(%0), %%r18\n\t"

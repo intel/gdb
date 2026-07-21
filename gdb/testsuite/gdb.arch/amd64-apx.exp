@@ -16,49 +16,22 @@
 # Please email any bugs, comments, and/or additions to this file to:
 # bug-gdb@gnu.org
 
-# Test apx dword, word, byte and raw registers.
-
-set nr_regs 16
-set regs(1) r16
-set regs(2) r17
-set regs(3) r18
-set regs(4) r19
-set regs(5) r20
-set regs(6) r21
-set regs(7) r22
-set regs(8) r23
-set regs(9) r24
-set regs(10) r25
-set regs(11) r26
-set regs(12) r27
-set regs(13) r28
-set regs(14) r29
-set regs(15) r30
-set regs(16) r31
+# Test Intel APX dword, word, byte and raw registers.
 
 proc get_reg_val { type r } {
-    set hexr [format %x [expr $r-1]]
-    if { $type == "d"} {
-	return 0x${hexr}4${hexr}3${hexr}2${hexr}1
-    }
-    if { $type == "w" } {
-	return 0x${hexr}2${hexr}1
-    }
-    if { $type == "l" } {
-	return 0x${hexr}1
-    }
-    if { $type == "" } {
-	return 0x00000000${hexr}4${hexr}3${hexr}2${hexr}1
+    set hexr [format %x [expr {$r - 16}]]
+    switch $type {
+	"d"  { return 0x${hexr}4${hexr}3${hexr}2${hexr}1 }
+	"w"  { return 0x${hexr}2${hexr}1 }
+	"l"  { return 0x${hexr}1 }
+	""   { return 0x00000000${hexr}4${hexr}3${hexr}2${hexr}1 }
     }
 }
 
 proc check_reg_content { type } {
-    global nr_regs
-    global regs
-
-    for { set r 1 } { $r <= $nr_regs  } { incr r } {
+    for { set r 16 } { $r <= 31  } { incr r } {
 	set regval [get_reg_val $type $r]
-	gdb_test "print/z \$$regs($r)$type" "= $regval"
+	gdb_test "print/z \$r$r$type" "= $regval"
     }
 }
 
@@ -84,9 +57,7 @@ set regtypes [list  "d" "w" "l" ""]
 set regtype_names [list  "dword" "word" "byte" "raw"]
 
 # Check initial register content written by testprogram.
-for { set i 0 } { $i < [llength $regtypes] } { incr i } {
-    set type [lindex $regtypes $i]
-    set type_name [lindex $regtype_names $i]
+foreach type $regtypes type_name $regtype_names {
     with_test_prefix "$type_name register" {
 	check_reg_content $type
     }
@@ -97,10 +68,10 @@ for { set i 0 } { $i < [llength $regtypes] } { incr i } {
     set type [lindex $regtypes $i]
     set type_name [lindex $regtype_names $i]
     with_test_prefix "$type_name register" {
-	for { set r 1 } { $r <= $nr_regs  } { incr r } {
-	    set val [expr $r + $i]
-	    gdb_test_no_output "set var \$$regs($r)$type = $val"
-	    gdb_test "print \$$regs($r)$type" "= $val"
+	for { set r 16 } { $r <= 31  } { incr r } {
+	    set val [expr {($r - 16) + $i}]
+	    gdb_test_no_output "set var \$r$r$type = $val"
+	    gdb_test "print \$r$r$type" "= $val"
 	}
     }
 }

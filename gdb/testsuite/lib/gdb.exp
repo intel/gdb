@@ -4668,7 +4668,7 @@ gdb_caching_proc allow_amx_tests {} {
 }
 
 # Run a test on the target to see if it supports AMX-FP16.  Return 1 if so,
-# 0 if it does not.  Based on 'check_vmx_hw_available' from the GCC testsuite.
+# 0 if it does not.  The detection is based on the instruction _tile_dpfp16ps.
 
 gdb_caching_proc allow_amx_fp16_tests {} {
     global srcdir subdir gdb_prompt inferior_exited_re
@@ -4683,10 +4683,21 @@ gdb_caching_proc allow_amx_fp16_tests {} {
     set src {
 	#include <stdint.h>
 	#include <immintrin.h>
+	#include <asm/prctl.h>
+	#include <sys/syscall.h>
+	#include <unistd.h>
+
+	#define ARCH_REQ_XCOMP_PERM 0x1023
+	#define XFEATURE_XTILEDATA 18
 
 	int
 	main ()
 	{
+	  /* Ask the OS to configure AMX in XSAVE.  This is needed only for
+	     the _tile_dpfp16ps instruction to work properly.  */
+	  if (syscall (SYS_arch_prctl, ARCH_REQ_XCOMP_PERM, XFEATURE_XTILEDATA))
+	    return 1;
+
 	  struct tileconfig_t {
 	    uint8_t  palette_id;
 	    uint8_t  startRow;
@@ -4695,7 +4706,13 @@ gdb_caching_proc allow_amx_fp16_tests {} {
 	    uint8_t  rows[16];
 	  };
 
+	  /* Configure the tiles used by the _tile_dpfp16ps instruction.
+	     This is needed for the instruction to work properly.  */
 	  struct tileconfig_t tc = {1};
+
+	  tc.rows[0] = 2;  tc.cols[0] = 16;
+	  tc.rows[1] = 4;  tc.cols[1] = 16;
+	  tc.rows[2] = 2;  tc.cols[2] = 16;
 
 	  _tile_loadconfig (&tc);
 	  _tile_dpfp16ps (2, 0, 1);
@@ -4719,6 +4736,9 @@ gdb_caching_proc allow_amx_fp16_tests {} {
     gdb_expect {
 	-re ".*Illegal instruction.*${gdb_prompt} $" {
 	    verbose -log "$me:  AMX-FP16 hardware not detected."
+	}
+	-re ".*$inferior_exited_re with code.*${gdb_prompt} $" {
+	    verbose -log "$me:  AMX hardware not deteced."
 	}
 	-re ".*$inferior_exited_re normally.*${gdb_prompt} $" {
 	    verbose -log "$me:  AMX-FP16 hardware detected."

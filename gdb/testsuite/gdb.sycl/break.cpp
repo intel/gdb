@@ -26,7 +26,7 @@ foo ()
   return a + b;
 }
 
-static int
+static inline int __attribute__((always_inline))
 bar ()
 { /* bar.entry */
   int a = 0; /* bar.entry */

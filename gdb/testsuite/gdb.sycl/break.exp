@@ -150,6 +150,7 @@ foreach device $sycl_device_list {
 	    gdb_continue_to_breakpoint "foo.entry" ".*foo.entry.*"
 	    gdb_continue_to_breakpoint "foo.1" ".*foo.1.*"
 	    gdb_continue_to_breakpoint "kernel.2" ".*kernel.2.*"
+	    setup_kfail "JIRA IGC/16817" "*-*-*"
 	    gdb_continue_to_breakpoint "bar.entry" ".*bar.entry.*"
 	    gdb_continue_to_breakpoint "bar.1" ".*bar.1.*"
 	}

@@ -51,6 +51,10 @@ main (int argc, char *argv[])
 	  size_t workitem_global_id1 = item.get_global_id (1);
 	  size_t workitem_global_id2 = item.get_global_id (2);
 
+	  size_t thread_workgroup0 = item.get_group (0);
+	  size_t thread_workgroup1 = item.get_group (1);
+	  size_t thread_workgroup2 = item.get_group (2);
+
 	  int in_elem = accessorIn[gid];
 	  int dummy = in_elem; /* kernel-last-line */
 	});

@@ -22,32 +22,37 @@ standard_testfile .cpp
 set sycl_device_list [init_sycl_devices_list]
 if {[llength $sycl_device_list] == 0} {
     unsupported "target does not support SYCL"
-    return 0
+    return
 }
 
 if {[build_executable "failed to compile $srcfile" \
     "${binfile}" $srcfile {sycl debug}]} {
-    return -1
+    return
 }
 
 foreach device $sycl_device_list {
-    clean_restart "${testfile}"
     sycl_with_intelgt_lock $device {
+	clean_restart "${testfile}"
+
 	if {![sycl_start $device]} {
 	    continue
 	}
 
 	set last_line [gdb_get_line_number "kernel-last-line"]
-	gdb_breakpoint $last_line
+	gdb_breakpoint "$last_line" {temporary}
+
+	gdb_continue_to_breakpoint "kernel 1" ".*$srcfile:$last_line.*"
 
 	# Check a kernel invariant for a thread.
-	gdb_continue_to_breakpoint "kernel" ".*$srcfile:$last_line.*"
+	gdb_test "print workitem_global_id0 == item.get_global_id()\[0\]" \
+	    "true" "thread invariant for global id 0"
+	gdb_test "print workitem_global_id1 == item.get_global_id()\[1\]" \
+	    "true" "thread invariant for global id 1"
+	gdb_test "print workitem_global_id2 == item.get_global_id()\[2\]" \
+	    "true" "thread invariant for global id 2"
 
-	gdb_test "print gid0 == item.get_global_id()\[0\]" "true" \
-	    "thread invariant for gid0"
-	gdb_test "print gid1 == item.get_global_id()\[1\]" "true" \
-	    "thread invariant for gid1"
-	gdb_test "print gid2 == item.get_global_id()\[2\]" "true" \
-	    "thread invariant for gid2"
+	# Test GDB support for kernel calling operator[] with 3D range.
+	gdb_test "print accessorIn\[gid\] == in_elem" "true" \
+	    "access input element for the current work item index"
     }
 }

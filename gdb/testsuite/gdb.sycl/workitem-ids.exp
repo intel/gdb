@@ -174,6 +174,15 @@ foreach device $sycl_device_list {
 	}
 
 	with_test_prefix "kernel 1, simd16" {
+	    set local_id [get_id "workitem_local_id" 0]
+	    gdb_assert {$local_id eq "3, 3, 3"} "check local id"
+
+	    set local_size [get_id "workitem_local_size" 0]
+	    gdb_assert {$local_size eq "4, 4, 4"} "check local size"
+
+	    set global_size [get_id "workitem_global_size" 0]
+	    gdb_assert {$global_size eq "20, 20, 20"} "check global size"
+
 	    check_ids 4
 	}
 
@@ -187,6 +196,15 @@ foreach device $sycl_device_list {
 	}
 
 	with_test_prefix "kernel 2, simd32" {
+	    set local_id [get_id "workitem_local_id" 0]
+	    gdb_assert {$local_id eq "0, 1, 2"} "check local id"
+
+	    set local_size [get_id "workitem_local_size" 0]
+	    gdb_assert {$local_size eq "5, 5, 5"} "check local size"
+
+	    set global_size [get_id "workitem_global_size" 0]
+	    gdb_assert {$global_size eq "20, 20, 20"} "check global size"
+
 	    check_ids 5
 	}
     }

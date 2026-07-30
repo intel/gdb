@@ -22,9 +22,9 @@
 int
 main (int argc, char *argv[])
 {
-  constexpr size_t DIM0 = 32;
-  constexpr size_t DIM1 = 16;
-  constexpr size_t DIM2 = 8;
+  constexpr size_t DIM0 = 20;
+  constexpr size_t DIM1 = 20;
+  constexpr size_t DIM2 = 20;
 
   int in[DIM0][DIM1][DIM2];
 
@@ -45,6 +45,7 @@ main (int argc, char *argv[])
 
       sycl::nd_range<3> kernel_range (dataRange, sycl::range<3> (4, 4, 4));
       cgh.parallel_for (kernel_range, [=] (sycl::nd_item<3> item)
+	[[sycl::reqd_sub_group_size(16)]]
 	{
 	  sycl::id<3> gid = item.get_global_id ();
 	  size_t workitem_global_id0 = item.get_global_id (0);
@@ -55,9 +56,41 @@ main (int argc, char *argv[])
 	  size_t thread_workgroup1 = item.get_group (1);
 	  size_t thread_workgroup2 = item.get_group (2);
 
+	  size_t workitem_local_id0 = item.get_local_id (0);
+	  size_t workitem_local_id1 = item.get_local_id (1);
+	  size_t workitem_local_id2 = item.get_local_id (2);
+
 	  int in_elem = accessorIn[gid];
-	  int dummy = in_elem; /* kernel-last-line */
+	  int dummy = in_elem; /* kernel-1-last-line */
 	});
+    });
+
+  deviceQueue.wait_and_throw ();
+
+  sycl::nd_range<3> kernel_range (dataRange, sycl::range<3> (5, 5, 5));
+  deviceQueue.parallel_for (kernel_range, [=] (sycl::nd_item<3> item)
+    {
+      int dummy = 0; /* kernel-2-last-line */
+    });
+
+  deviceQueue.parallel_for (kernel_range, [=] (sycl::nd_item<3> item)
+    [[sycl::reqd_sub_group_size(32)]]
+    {
+      sycl::id<3> gid = item.get_global_id ();
+
+      size_t thread_workgroup0 = item.get_group (0);
+      size_t thread_workgroup1 = item.get_group (1);
+      size_t thread_workgroup2 = item.get_group (2);
+
+      size_t workitem_global_id0 = item.get_global_id (0);
+      size_t workitem_global_id1 = item.get_global_id (1);
+      size_t workitem_global_id2 = item.get_global_id (2);
+
+      size_t workitem_local_id0 = item.get_local_id (0);
+      size_t workitem_local_id1 = item.get_local_id (1);
+      size_t workitem_local_id2 = item.get_local_id (2);
+
+      int dummy = 0; /* kernel-3-last-line */
     });
 
   deviceQueue.wait_and_throw ();

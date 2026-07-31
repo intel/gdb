@@ -124,7 +124,7 @@ foreach device $sycl_device_list {
 	gdb_test "continue &" ".*" "continuing kernel thread"
 
 	gdb_test_multiple "interrupt" "interrupt running thread" {
-	    -re "Thread ${kernel_thread} ${fill}received signal.*spinning-line" {
+	    -re "Thread ${kernel_thread} ${fill}stopped.*spinning-line" {
 		pass $gdb_test_name
 	    }
 	    -re "$gdb_prompt " {

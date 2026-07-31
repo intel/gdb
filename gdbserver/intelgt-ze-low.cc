@@ -790,7 +790,13 @@ intelgt_ze_target::get_stop_reason (thread_info *tp, gdb_signal &signal)
 	/* Bits already cleared above; only writing register here.  */
 	intelgt_write_cr0 (regcache, 1, cr0[1]);
 
-	signal = GDB_SIGNAL_INT;
+	/* When GDB requested a stop, report GDB_SIGNAL_0. 
+	   GDB_SIGNAL_INT will be reported otherwise since then it is
+	   not a user interrupt.  */
+	const ze_thread_info *zetp = ze_thread (tp);
+	gdb_assert (zetp != nullptr);
+	signal = (zetp->resume_state == ze_thread_resume_stop)
+		 ? GDB_SIGNAL_0 : GDB_SIGNAL_INT;
 	return TARGET_STOPPED_BY_NO_REASON;
       }
 

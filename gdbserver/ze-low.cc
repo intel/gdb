@@ -782,16 +782,18 @@ ze_has_priority_waitstatus (const thread_info *tp)
       return false;
 
     case TARGET_WAITKIND_STOPPED:
-      /* If this thread was stopped via an interrupt, it is an interesting
-	 case if GDB wanted it stopped with a stop resume request.  */
+      /* External interrupts are non-priority.  GDB-requested interrupts
+	 are reported as GDB_SIGNAL_0.  */
       if ((zetp->stop_reason == TARGET_STOPPED_BY_NO_REASON)
 	  && (zetp->waitstatus.sig () == GDB_SIGNAL_INT))
-	return (zetp->resume_state == ze_thread_resume_stop);
+	return false;
 
-      /* If this thread stopped spuriously, it is not interesting.  */
+      /* Spurious breakpoint exception (erratum #18020355813, would carry
+	 resume_run/none.  A GDB requested interrupt stop (resume_stop). Only
+	 the latter is interesting.  */
       if ((zetp->stop_reason == TARGET_STOPPED_BY_NO_REASON)
 	  && (zetp->waitstatus.sig () == GDB_SIGNAL_0))
-	return false;
+	return (zetp->resume_state == ze_thread_resume_stop);
 
       return true;
 
@@ -2975,10 +2977,13 @@ ze_target::wait (ptid_t ptid, target_waitstatus *status,
 	      continue;
 	    }
 
-	  /* Resume any thread we didn't want stopped.  */
+	  /* Resume any thread we didn't want stopped.
+	     GDB_SIGNAL_0 + NO_REASON stop is spurious except when resume_state
+	     is ze_thread_resume_stop, in which case we must report it.  */
 	  if ((zetp->stop_reason == TARGET_STOPPED_BY_NO_REASON)
 	      && (zetp->waitstatus.kind () == TARGET_WAITKIND_STOPPED)
-	      && (zetp->waitstatus.sig () == GDB_SIGNAL_0))
+	      && (zetp->waitstatus.sig () == GDB_SIGNAL_0)
+	      && (zetp->resume_state != ze_thread_resume_stop))
 	    {
 	      dprintf ("silently resuming thread %s (%s)",
 		       thread->id.to_string ().c_str (),

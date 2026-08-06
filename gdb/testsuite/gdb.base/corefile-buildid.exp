@@ -55,7 +55,9 @@ proc create_core_file { progname } {
 # Build a non-shared executable.
 
 proc build_corefile_buildid_exec { progname } {
-    return [expr {[build_executable "build non-shared exec" $progname $::srcfile] != -1}]
+    set opts {debug build-id}
+    return [expr {[build_executable "build non-shared exec" $progname \
+		       $::srcfile $opts] != -1}]
 }
 
 # Build a shared executable.
@@ -63,7 +65,8 @@ proc build_corefile_buildid_exec { progname } {
 proc build_corefile_buildid_shared { progname } {
     # Compile DSO.
     set objdso [standard_output_file $::testfile-shlib-shr.so]
-    if {[build_executable "build dso" $objdso $::srcfile2 {debug shlib}] == -1} {
+    if {[build_executable "build dso" $objdso $::srcfile2 \
+	     {debug shlib build-id}] == -1} {
 	return false
     }
 
@@ -73,14 +76,15 @@ proc build_corefile_buildid_shared { progname } {
     set libname lib$::testfile.so
     set objlib [standard_output_file $libname]
     set dlopen_lib [shlib_target_file $objdso]
-    set opts [list debug shlib_load shlib \
+    set opts [list debug shlib_load shlib build-id \
 		  additional_flags=-DSHLIB_NAME=\"$dlopen_lib\"]
     if {[build_executable "build solib" $objlib $::srcfile3 $opts] == -1} {
 	return false
     }
 
     # Compile main program.
-    set opts [list debug shlib=$objlib additional_flags=-DTEST_SHARED]
+    set opts [list debug shlib=$objlib build-id \
+		  additional_flags=-DTEST_SHARED]
     if {[build_executable "build shared exec" $progname $::srcfile $opts] == -1} {
 	return false
     }

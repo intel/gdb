@@ -15,8 +15,7 @@
 #
 # Tests generic, process-level pagefault events for the Intel GT target.
 #
-# In the input program, a GPU thread causes a write-pagefault and exits
-# immediately, so that the pagefault cannot be associated to a thread.
+# In the input program, a GPU thread causes a write-segfault and exits.
 
 load_lib sycl.exp
 
@@ -28,10 +27,14 @@ if {[llength $sycl_device_list] == 0} {
     return 0
 }
 
-# With -O0, the graphics compiler may insert a tile fence at the end
-# of the kernel that would force the pagefaulting thread to wait for
-# the write request to go through.  We do not want this; we want the
-# thread to go ahead and terminate.  Use -O2 explicitly.
+# With -O0, the graphics compiler applies workarounds that allow us to
+# detect the segfault.  For this test, we do not want that, though, so the
+# segfault will be detected after the thread exited.  We will not be able
+# to attribute it to a thread, so we get a segfault event, which typically
+# indicates a driver bug.
+#
+# Build with -O2 and ensure that the workaround is not enabled via the
+# environment.
 
 if {[build_executable "failed to compile $srcfile" \
     "${binfile}" $srcfile {sycl debug "optimize=-O2"}]} {
@@ -46,8 +49,9 @@ foreach device $sycl_device_list {
 	    continue
 	}
 
-	if {[is_xe_hpg $device]} {
-	    unsupported "pagefault feature is not available on this device"
+	# This test relies on the software segfault detection algorithm.
+	if {!([is_xe_hpc $device] || [is_xe2 $device] || [is_xe3 $device])} {
+	    unsupported "test scenario not supported on this device"
 	    continue
 	}
 

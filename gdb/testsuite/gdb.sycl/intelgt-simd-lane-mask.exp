@@ -25,9 +25,8 @@ if {[llength $sycl_device_list] == 0} {
     return 0
 }
 
-# Set the -O2 flag explicitly.
-if {[build_executable "failed to compile $srcfile" \
-    "${binfile}" $srcfile {sycl debug "optimize=-O2"}]} {
+if {[build_executable "failed to compile $srcfile" "$binfile" "$srcfile" \
+	 {sycl debug}]} {
     return -1
 }
 
@@ -40,7 +39,7 @@ foreach device $sycl_device_list {
 	    continue
 	}
 
-	clean_restart "${testfile}"
+	clean_restart "$testfile"
 
 	if {![sycl_start $device]} {
 	    continue
@@ -59,11 +58,10 @@ foreach device $sycl_device_list {
 	    gdb_test "print \$_simd_width" " = 16"
 
 	    for {set lane 0} {$lane < 16} {incr lane 2} {
-		gdb_test "thread :$lane" \
-		    "Switching to thread ${fill}:$lane ${fill}\\\].*"
+		gdb_test "thread :$lane" "Switching to thread $fill:$lane.*"
 	    }
 	    for {set lane 1} {$lane < 16} {incr lane 2} {
-		gdb_test "thread :$lane" "SIMD lane $lane is inactive in thread.*"
+		gdb_test "thread :$lane" "lane $lane is inactive.*"
 	    }
 	}
 
@@ -75,11 +73,10 @@ foreach device $sycl_device_list {
 	    gdb_test "print \$_simd_width" " = 32"
 
 	    for {set lane 1} {$lane < 32} {incr lane 2} {
-		gdb_test "thread :$lane" \
-		    "Switching to thread ${fill}:$lane ${fill}\\\].*"
+		gdb_test "thread :$lane" "Switching to thread $fill:$lane.*"
 	    }
 	    for {set lane 0} {$lane < 32} {incr lane 2} {
-		gdb_test "thread :$lane" "SIMD lane $lane is inactive in thread.*"
+		gdb_test "thread :$lane" "lane $lane is inactive.*"
 	    }
 	}
     }

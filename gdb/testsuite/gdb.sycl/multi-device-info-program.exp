@@ -66,10 +66,14 @@ foreach device $sycl_device_list {
 
 	gdb_test "attach $test_pid" "Attaching to program.*" "attach"
 
+	set fill "\[^\r\n\]*"
+	set tid_re "$decimal\(\.$decimal\)?"
+
 	gdb_test "info program" \
 	    [multi_line \
+		"Last stopped for thread $tid_re $fill" \
+		"$fill" \
 		"Program stopped at $hex\." \
-		"It stopped with signal SIGINT, Interrupt\." \
 		"Type \"info stack\" or \"info registers\" for more information\."]
 
 	# Should make sure process is killed just in case.

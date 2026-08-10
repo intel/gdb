@@ -5077,7 +5077,12 @@ i386_record_vex (struct i386_record_s *ir, uint8_t vex_w, uint8_t vex_r,
   /* Since we are reading pseudo registers, we need to tell GDB that it is
      safe to do so, by saying we aren't _really_ running the inferior right
      now.  */
-  SCOPE_EXIT { inferior_thread ()->set_executing (true); };
+  bool executing = inferior_thread ()->executing ();
+  SCOPE_EXIT
+    {
+      inferior_thread ()->set_executing (executing);
+    };
+
   inferior_thread () -> set_executing (false);
 
   uint8_t opcode;

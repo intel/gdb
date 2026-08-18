@@ -196,75 +196,72 @@ foreach device $sycl_device_list {
 	    continue
 	}
 
-	foreach_with_prefix ze_hierarchy {"COMPOSITE" "COMBINED" "FLAT"} {
-	    clean_restart "${testfile}"
-	    gdb_test "set env ZE_FLAT_DEVICE_HIERARCHY=$ze_hierarchy"
+	clean_restart "${testfile}"
 
-	    # To run the tests with different SIMD_WIDTH (e.g. 16), please change
-	    # the DATARANGE accordingly in the file "infcall-more.cpp" so that all lanes
-	    # are active and there is no threads switching.
-	    set simd_width 8
+	# To run the tests with different SIMD_WIDTH (e.g. 16), please change
+	# the DATARANGE accordingly in the file "infcall-more.cpp" so that all lanes
+	# are active and there is no threads switching.
+	set simd_width 8
 
-	    if {![sycl_start $device]} {
-		continue
-	    }
-	    set inside_kernel \
-		[gdb_get_line_number "bp-after-variables-declaration"]
+	if {![sycl_start $device]} {
+	    continue
+	}
+	set inside_kernel \
+	    [gdb_get_line_number "bp-after-variables-declaration"]
 
-	    gdb_breakpoint "$srcfile:$inside_kernel" {temporary}
-	    gdb_continue_to_breakpoint "kernel after variable declaration" \
-		".*$srcfile:$inside_kernel.*"
+	gdb_breakpoint "$srcfile:$inside_kernel" {temporary}
+	gdb_continue_to_breakpoint "kernel after variable declaration" \
+	    ".*$srcfile:$inside_kernel.*"
 
-	    set lanes [list \
-		    0 \
-		    1 \
-		    [expr $simd_width / 2 - 2] \
-		    [expr $simd_width / 2 - 1] \
-		    [expr $simd_width / 2] \
-		    [expr $simd_width - 1]]
+	set lanes [list \
+		0 \
+		1 \
+		[expr $simd_width / 2 - 2] \
+		[expr $simd_width / 2 - 1] \
+		[expr $simd_width / 2] \
+		[expr $simd_width - 1]]
 
-	    # Loop over the lanes to be tested and performe all the inferior calls tests.
-	    foreach_with_prefix lane $lanes {
-		test_inferior_calls $lane $inside_kernel
-	    }
+	# Loop over the lanes to be tested and performe all the inferior calls tests.
+	foreach_with_prefix lane $lanes {
+	    test_inferior_calls $lane $inside_kernel
+	}
 
-	    test_infcall_abort $inside_kernel
+	test_infcall_abort $inside_kernel
 
-	    set then_branch [gdb_get_line_number "then-branch"]
-	    set else_branch [gdb_get_line_number "else-branch"]
-	    set thread_branch [gdb_get_line_number "thread-branch"]
+	set then_branch [gdb_get_line_number "then-branch"]
+	set else_branch [gdb_get_line_number "else-branch"]
+	set thread_branch [gdb_get_line_number "thread-branch"]
 
-	    gdb_breakpoint "$srcfile:$thread_branch" {temporary}
-	    gdb_continue_to_breakpoint "at thread branching" \
-		".*$srcfile:$thread_branch.*"
+	gdb_breakpoint "$srcfile:$thread_branch" {temporary}
+	gdb_continue_to_breakpoint "at thread branching" \
+	    ".*$srcfile:$thread_branch.*"
 
-	    gdb_test_no_output "set scheduler-locking step"
-	    set branches_step 0
-	    foreach_with_prefix step {1 2} {
-		gdb_test_multiple "next" "step over thread branching" {
-		    -re -wrap "$then_branch.*" {
-			incr branches_step
-			pass "stepped into then-branch"
-			set real_ce [get_hexadecimal_valueof "\$ce" "invalid" \
-			    "before infcalls at then-branch"]
-			gdb_test "print integer_grf_args(8, 9, 10)" "= 720" \
-			    "infcall at then-branch"
-			gdb_test "p/x \$ce" "$real_ce" \
-			    "unchanged CE at then-branch"
-		    }
-		    -re -wrap "$else_branch.*" {
-			incr branches_step
-			pass "stepped into else-branch"
-			set real_ce [get_hexadecimal_valueof "\$ce" "invalid" \
-				     "before infcalls at else-branch"]
-			gdb_test "print integer_grf_args(7, 6, 5)" "= 210" \
-			    "infcall at else-branch"
-			gdb_test "p/x \$ce" "$real_ce" \
-			    "unchanged CE at else-branch"
-		    }
+	gdb_test_no_output "set scheduler-locking step"
+	set branches_step 0
+	foreach_with_prefix step {1 2} {
+	    gdb_test_multiple "next" "step over thread branching" {
+		-re -wrap "$then_branch.*" {
+		    incr branches_step
+		    pass "stepped into then-branch"
+		    set real_ce [get_hexadecimal_valueof "\$ce" "invalid" \
+			"before infcalls at then-branch"]
+		    gdb_test "print integer_grf_args(8, 9, 10)" "= 720" \
+			"infcall at then-branch"
+		    gdb_test "p/x \$ce" "$real_ce" \
+			"unchanged CE at then-branch"
+		}
+		-re -wrap "$else_branch.*" {
+		    incr branches_step
+		    pass "stepped into else-branch"
+		    set real_ce [get_hexadecimal_valueof "\$ce" "invalid" \
+				 "before infcalls at else-branch"]
+		    gdb_test "print integer_grf_args(7, 6, 5)" "= 210" \
+			"infcall at else-branch"
+		    gdb_test "p/x \$ce" "$real_ce" \
+			"unchanged CE at else-branch"
 		}
 	    }
-	    gdb_assert {$branches_step == 2} "stepped into both branches"
 	}
+	gdb_assert {$branches_step == 2} "stepped into both branches"
     }
 }

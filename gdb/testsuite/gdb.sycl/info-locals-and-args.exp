@@ -45,27 +45,14 @@ foreach device $sycl_device_list {
 
 	gdb_continue_to_breakpoint "bp 1" ".*$srcfile:$outer_loc.*"
 
-	set ten 0
-	set four 0
-	set fourteen 0
-	gdb_test_multiple "info locals" "info locals 1" -lbl {
-	    -re "\r\nten = 10" {
-		set ten 1
-		exp_continue
-	    }
-	    -re "\r\nfour = 4" {
-		set four 1
-		exp_continue
-	    }
-	    -re "\r\nfourteen = 14" {
-		set fourteen 1
-		exp_continue
-	    }
-	    -re -wrap "" {
-		gdb_assert { $ten == 1 && $four == 1 && $fourteen == 1 } \
-		    $gdb_test_name
-	    }
-	}
+	# Check locals independently; their print order is irrelevant.
+	set lines [gdb_get_lines "info locals"]
+	gdb_assert { [regexp [string_to_regexp "ten = 10"] $lines] } \
+	    "info locals 1: ten"
+	gdb_assert { [regexp [string_to_regexp "four = 4"] $lines] } \
+	    "info locals 1: four"
+	gdb_assert { [regexp [string_to_regexp "fourteen = 14"] $lines] } \
+	    "info locals 1: fourteen"
 
 	gdb_continue_to_breakpoint "bp 2" ".*$srcfile:$inner_loc.*"
 	gdb_test "info locals" "result = 2490.*" "info locals 2"

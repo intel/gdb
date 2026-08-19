@@ -3372,16 +3372,18 @@ i386_tmm_type (struct gdbarch *gdbarch, int regnum)
       regcache *regcache = get_thread_regcache (inferior_thread ());
       register_status status = regcache->raw_read (tdep->tilecfg_raw_regnum,
 						   tilecfg_buf.data ());
-      if (status != REG_VALID)
-	error (_("Could not read tilecfg to determine tmm dimensions."));
+      /* Tilecfg may be unavailable, e.g. when inspecting a trace frame that
+	 did not collect it.  In that case, or if the tile isn't configured,
+	 we want to show the whole tile.  */
+      if (status == REG_VALID)
+	{
+	  tilecfg_reg tilecfg (tilecfg_buf.data ());
 
-      tilecfg_reg tilecfg (tilecfg_buf.data ());
-
-      /* We want to show the whole tile in case it isn't configured.  */
-      if (tilecfg.rows ((uint8_t) tilenum) != 0)
-	rows = tilecfg.rows ((uint8_t) tilenum);
-      if (tilecfg.bytes_per_row ((uint8_t) tilenum) != 0)
-	bytes_per_row = tilecfg.bytes_per_row ((uint8_t) tilenum);
+	  if (tilecfg.rows ((uint8_t) tilenum) != 0)
+	    rows = tilecfg.rows ((uint8_t) tilenum);
+	  if (tilecfg.bytes_per_row ((uint8_t) tilenum) != 0)
+	    bytes_per_row = tilecfg.bytes_per_row ((uint8_t) tilenum);
+	}
     }
 
   const struct builtin_type *bt = builtin_type (gdbarch);

@@ -475,65 +475,66 @@ amd64_pseudo_register_name (struct gdbarch *gdbarch, int regnum)
 }
 
 /* A helper function to re-size AMX pseudo registers during reads.  Copies
-   the contents from RAW_BUF to BUF.  If TILECFG is nullptr, this will
-   assume the registers to be configured to their maximum dimension.  */
+   the tile TMMNUM out of TILEDATA_VAL into TMM_VAL.  Zero dimensions in
+   TILECFG mean the tile is assumed to be configured to its maximum
+   dimension.  Contents that are unavailable in TILEDATA_VAL are marked
+   unavailable in TMM_VAL as well.  */
 
 static void
-amd64_tmm_resize_read (const tilecfg_reg *tilecfg, const gdb_byte *raw_buf,
-		       gdb_byte *buf, const int tmmnum)
+amd64_tmm_resize_read (const tilecfg_reg *tilecfg, value *tiledata_val,
+		       value *tmm_val, const int tmmnum)
 {
-  uint16_t columns = tilecfg->MAX_BYTES_PER_ROW;
-  uint8_t rows = tilecfg->MAX_ROWS;
+  gdb_assert (tilecfg != nullptr);
 
-  if (tilecfg != nullptr)
-    {
-      if (tilecfg->bytes_per_row (tmmnum) != 0)
-	columns = tilecfg->bytes_per_row (tmmnum);
-      if (tilecfg->rows (tmmnum) != 0)
-	rows = tilecfg->rows (tmmnum);
-    }
+  uint16_t columns = tilecfg_reg::MAX_BYTES_PER_ROW;
+  uint8_t rows = tilecfg_reg::MAX_ROWS;
 
-  /* Copy each row from raw_buf into buf.  The rows are not consecutive
-     but they are on MAX_BYTES_PER_ROW * iRow position.  */
-  const gdb_byte *raw_buf_offset
-    = raw_buf + tmmnum * tilecfg->MAX_BYTES_PER_TILE;
+  if (tilecfg->bytes_per_row (tmmnum) != 0)
+    columns = tilecfg->bytes_per_row (tmmnum);
+  if (tilecfg->rows (tmmnum) != 0)
+    rows = tilecfg->rows (tmmnum);
+
+  /* Copy each row out of tiledata.  Each tile occupies MAX_BYTES_PER_TILE
+     in the tiledata register.  Within each tile, the rows are not consecutive
+     but are spaced at MAX_BYTES_PER_ROW intervals.  */
+  const size_t tile_offset = tmmnum * tilecfg_reg::MAX_BYTES_PER_TILE;
   for (uint8_t iRow = 0; iRow < rows; ++iRow)
-    {
-      memcpy (buf + columns * iRow,
-	      raw_buf_offset + tilecfg->MAX_BYTES_PER_ROW * iRow,
-	      columns);
-    }
+    tiledata_val->contents_copy (tmm_val, columns * iRow,
+				 tile_offset
+				 + tilecfg_reg::MAX_BYTES_PER_ROW * iRow,
+				 columns);
 }
 
 /* A helper function to re-size AMX pseudo registers during writes.  Copies
-   the contents from BUF to RAW_BUF.  */
+   the tile TMMNUM out of TMM_BUF into TILEDATA_VAL.  Zero dimensions in
+   TILECFG mean the tile is assumed to be configured to its maximum
+   dimension.  */
 
 static void
-amd64_tmm_resize_write (const tilecfg_reg *tilecfg, gdb_byte *raw_buf,
-			const gdb_byte *buf, const int tmmnum)
+amd64_tmm_resize_write (const tilecfg_reg *tilecfg, value *tiledata_val,
+			gdb::array_view<const gdb_byte> tmm_buf,
+			const int tmmnum)
 {
-  uint16_t columns = tilecfg->MAX_BYTES_PER_ROW;
-  uint8_t rows = tilecfg->MAX_ROWS;
+  gdb_assert (tilecfg != nullptr);
 
-  if (tilecfg != nullptr)
-    {
-      if (tilecfg->bytes_per_row (tmmnum) != 0)
-	columns = tilecfg->bytes_per_row (tmmnum);
-      if (tilecfg->rows (tmmnum) != 0)
-	rows = tilecfg->rows (tmmnum);
-    }
+  uint16_t columns = tilecfg_reg::MAX_BYTES_PER_ROW;
+  uint8_t rows = tilecfg_reg::MAX_ROWS;
 
-  /* Copy each row from buf into raw_buf.  BUF represents a tile as the user
-     would see it in the pseudo register type.  RAW_BUF represents the whole
-     tiledata section.  We therefore need to find the tile's position in
-     tiledata and find the right rows from there.  */
-  gdb_byte *raw_buf_offset = raw_buf + tmmnum * tilecfg->MAX_BYTES_PER_TILE;
+  if (tilecfg->bytes_per_row (tmmnum) != 0)
+    columns = tilecfg->bytes_per_row (tmmnum);
+  if (tilecfg->rows (tmmnum) != 0)
+    rows = tilecfg->rows (tmmnum);
+
+  /* Copy each row into tiledata.  TMM_BUF represents a tile as the user would
+     see it in the pseudo register type.  Each tile occupies
+     MAX_BYTES_PER_TILE in the tiledata register.  Within each tile, the rows
+     are not consecutive but are spaced at MAX_BYTES_PER_ROW intervals.  */
+  gdb_byte *tiledata_buf = tiledata_val->contents_raw ().data ();
+  const size_t tile_offset = tmmnum * tilecfg_reg::MAX_BYTES_PER_TILE;
   for (uint8_t iRow = 0; iRow < rows; ++iRow)
-    {
-      memcpy (raw_buf_offset + tilecfg->MAX_BYTES_PER_ROW * iRow,
-	      buf + columns * iRow,
-	      columns);
-    }
+    memcpy (tiledata_buf + tile_offset + tilecfg_reg::MAX_BYTES_PER_ROW * iRow,
+	    tmm_buf.data () + columns * iRow,
+	    columns);
 }
 
 /* Return the raw byte register number.  *PART is set to 1 for high
@@ -630,17 +631,19 @@ amd64_pseudo_register_read_value (gdbarch *gdbarch, const frame_info_ptr &next_f
     {
       value *pseudo_reg_val
 	= value::allocate_register (next_frame, regnum);
-      /* Read tilecfg.  */
+      /* Read tilecfg.  If it is unavailable, a default constructed tilecfg_reg
+	 reports zero rows and columns, which makes amd64_tmm_resize_read assume
+	 the maximum dimensions, just like i386_tmm_type does in that case.  */
       value *tilecfg_raw_val = value_of_register (tdep->tilecfg_raw_regnum,
 						  next_frame);
-      tilecfg_reg tilecfg (tilecfg_raw_val->contents_raw ().data ());
+      tilecfg_reg tilecfg;
+      if (tilecfg_raw_val->entirely_available ())
+	tilecfg = tilecfg_reg (tilecfg_raw_val->contents_raw ().data ());
 
       /* Read tmm from tiledata.  */
       value *tiledata_val = value_of_register (tdep->tiledata_regnum,
 					       next_frame);
-      const gdb_byte *raw_buf = tiledata_val->contents_raw ().data ();
-      gdb_byte *buf = pseudo_reg_val->contents_raw ().data ();
-      amd64_tmm_resize_read (&tilecfg, raw_buf, buf,
+      amd64_tmm_resize_read (&tilecfg, tiledata_val, pseudo_reg_val,
 			     regnum - tdep->tmm_regnum);
 
       return pseudo_reg_val;
@@ -698,12 +701,13 @@ amd64_pseudo_register_write (gdbarch *gdbarch, const frame_info_ptr &next_frame,
       const int raw_regnum = tdep->tiledata_regnum;
       const size_t raw_size = register_size (gdbarch, raw_regnum);
       value *tiledata_val = value_of_register (raw_regnum, next_frame);
-      gdb_byte *raw_buf = tiledata_val->contents_raw ().data ();
 
-      amd64_tmm_resize_write (&tilecfg, raw_buf, buf.data (),
+      amd64_tmm_resize_write (&tilecfg, tiledata_val, buf,
 			      regnum - tdep->tmm_regnum);
-      put_frame_register_bytes (next_frame, raw_regnum, 0,
-				gdb::make_array_view (raw_buf, raw_size));
+      put_frame_register_bytes
+	(next_frame, raw_regnum, 0,
+	 gdb::make_array_view (tiledata_val->contents_raw ().data (),
+			       raw_size));
     }
   else
     i386_pseudo_register_write (gdbarch, next_frame, regnum, buf);

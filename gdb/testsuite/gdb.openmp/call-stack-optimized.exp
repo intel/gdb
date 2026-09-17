@@ -46,7 +46,7 @@ foreach device_info ${device_list} {
 
 	set fill "\[^\r\n\]*"
 
-	set opt_val "$::decimal\|\<optimized out\>"
+	set opt_val "(-)?$::decimal\|\<optimized out\>"
 	# At O2, the line number for fourth can vary due to optimization
 	set fourth_loc "$srcfile:$::decimal"
 	set fourth_desc \

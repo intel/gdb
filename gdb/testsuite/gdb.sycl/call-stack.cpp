@@ -82,6 +82,7 @@ main (int argc, char *argv[])
 	    numbers[2] = first (3, 4); /* another-call */
 	  });
       });
+    deviceQueue.wait ();
   }
 
   std::cout << "Result is " << data[0] << " "

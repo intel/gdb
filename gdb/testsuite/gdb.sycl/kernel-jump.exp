@@ -20,7 +20,7 @@
 
 load_lib sycl.exp
 
-standard_testfile single-task.cpp
+standard_testfile break.cpp
 
 set sycl_device_list [init_sycl_devices_list]
 if {[llength $sycl_device_list] == 0} {
@@ -41,13 +41,20 @@ foreach device $sycl_device_list {
 	    continue
 	}
 
-	set inside_kernel_1 [gdb_get_line_number "kernel-line-1"]
-	set inside_kernel_2 [gdb_get_line_number "kernel-line-2"]
-	set inside_kernel_3 [gdb_get_line_number "kernel-line-3"]
+	# Jump target lines only initialize local variables, so re-executing
+	# them causes no side effects or memory faults.
+	set inside_kernel_1 [gdb_get_line_number "kernel.3"]
+	set inside_kernel_2 [gdb_get_line_number "kernel.4"]
+	set inside_kernel_3 [gdb_get_line_number "kernel.5"]
 
 	gdb_breakpoint "$srcfile:$inside_kernel_3"
 	gdb_continue_to_breakpoint "kernel line 3" \
 	    ".*$srcfile:$inside_kernel_3.*"
+
+	# Lock the scheduler so that only the thread we target with jump is
+	# resumed; this prevents the other thread from reporting a breakpoint
+	# stop.
+	gdb_test_no_output "set scheduler-locking on"
 
 	gdb_breakpoint "$srcfile:$inside_kernel_2"
 
@@ -66,6 +73,7 @@ foreach device $sycl_device_list {
 	delete_breakpoints
 
 	# Continue until termination.
+	gdb_test_no_output "set scheduler-locking off"
 	continue_sycl_program_to_termination
     }
 }

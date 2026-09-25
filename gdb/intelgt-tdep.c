@@ -718,7 +718,8 @@ struct intelgt_gdbarch_data
 	return regset_ranges[intelgt::regset_grf].end - 1;
 
       case intelgt::XE3P_XPC:
-	return ((grf_count == 512) ? grf_count - 2 : grf_count - 1);
+	return regset_ranges[intelgt::regset_grf].end
+	       - ((grf_count == max_grf_count) ? 2 : 1);
 
       case intelgt::XE_INVALID:
 	break;
@@ -2729,8 +2730,13 @@ encode_ret (gdb_byte buff[], gdbarch *gdbarch, uint32_t device_id)
 	   GRF, and use sub-register 4 in heapless mode, and 0 in heapful
 	   mode.  */
 	buff[8] = (heapless ? 0x44 : 0x04);
-	/* Destination register number for the RET instruction.  */
-	buff[9] = arch_data->framedesc_base_regnum ();
+	/* Src0RegNum for the RET instruction.  */
+	uint32_t src0_reg
+	  = arch_data->framedesc_base_regnum ()
+	    - arch_data->regset_ranges[intelgt::regset_grf].start;
+	buff[9] = (src0_reg & 0xff);
+	/* Bit 8 of the 9-bit Src0RegNum field to address 512 GRFs.  */
+	buff[5] |= (((src0_reg >> 8) & 0x1) == 0x1) ? 0x20 : 0;
 
 	const uint32_t simd_width = tp->get_simd_width ();
 	gdb_byte exec_size = 0;
@@ -2978,17 +2984,24 @@ encode_calla (gdb_byte buff[], CORE_ADDR funaddr, regcache *regcache,
 	   GRF, and use sub-register 4 in heapless mode, and 0 in heapful
 	   mode.  */
 	buff[6] = (heapless ? 0x44 : 0x04);
-	/* Destination register number for the CALLA instruction.  Since we
-	   enumerate GRF's starting at GDB reg number 0, it is safe to use GDB
-	   numbering.  */
-	uint32_t dst_reg = data->framedesc_base_regnum ();
-	buff[7] = dst_reg;
+	/* Destination register number for the CALLA instruction.  The
+	   instruction fields use GRF-relative numbering, whereas
+	   'framedesc_base_regnum' returns a GDB regnum.  */
+	uint32_t grf_base = data->regset_ranges[intelgt::regset_grf].start;
+	uint32_t dst_regnum = data->framedesc_base_regnum ();
+	uint32_t dst_reg = dst_regnum - grf_base;
+	buff[7] = (dst_reg & 0xff);
+	/* Bit 8 of the 9-bit DstRegNum field to address 512 GRFs.  */
+	buff[5] |= (((dst_reg >> 8) & 0x1) == 0x1) ? 0x10 : 0;
 
 	/* Set the source register to be (framedesc-regnum - 1), we use this
 	   register to store the JIP address.  */
-	uint32_t src_regnum = dst_reg - 1;
+	uint32_t src_regnum = dst_regnum - 1;
+	uint32_t src_reg = src_regnum - grf_base;
 	buff[8] = 0x4;
-	buff[9] = src_regnum;
+	buff[9] = (src_reg & 0xff);
+	/* Bit 8 of the 9-bit Src0RegNum field to address 512 GRFs.  */
+	buff[5] |= (((src_reg >> 8) & 0x1) == 0x1) ? 0x20 : 0;
 
 	/* Determine the jump IP from function address.
 	   In heapful mode: FUNADDR = JIP + $isabase

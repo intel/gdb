@@ -715,7 +715,7 @@ struct intelgt_gdbarch_data
 	[[fallthrough]];
       case intelgt::XE2:
       case intelgt::XE3:
-	return grf_count - 1;
+	return regset_ranges[intelgt::regset_grf].end - 1;
 
       case intelgt::XE3P_XPC:
 	return ((grf_count == 512) ? grf_count - 2 : grf_count - 1);

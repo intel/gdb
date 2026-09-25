@@ -6141,6 +6141,9 @@ stop_all_threads (const char *reason, inferior *inf)
 	  /* All-stop targets.  */
 	  for (auto *target : all_non_exited_process_targets ())
 	    {
+	      if (inf != nullptr && inf->process_target () != target)
+		continue;
+
 	      switch_to_target_no_thread (target);
 
 	      /* Non-stop targets were handled above.  */

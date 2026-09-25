@@ -676,7 +676,8 @@ struct intelgt_gdbarch_data
   {
     constexpr int max_grf_count = 512;
     constexpr int min_grf_count = 16;
-    int grf_count = regset_ranges[intelgt::regset_grf].end;
+    int grf_count = regset_ranges[intelgt::regset_grf].end
+		    - regset_ranges[intelgt::regset_grf].start;
     if ((grf_count > max_grf_count) || (grf_count < min_grf_count))
       error (_("Cannot determine framedesc base regnum: "
 	       "Unsupported GRF register count %d"), grf_count);

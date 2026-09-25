@@ -6761,7 +6761,10 @@ location of a breakpoint, or an expression that defines a watchpoint.  The
 string should describe a location in a format recognized by the @code{break}
 command (@pxref{Set Breaks,,Setting Breakpoints}) or, in the case of a
 watchpoint, by the @code{watch} command
-(@pxref{Set Watchpoints, , Setting Watchpoints}).
+(@pxref{Set Watchpoints, , Setting Watchpoints}), or, in the case of a
+catchpoint, by the @code{catch} command (@pxref{Set Catchpoints, ,
+Setting Catchpoints}).  Only signal catchpoints are supported, for
+example @samp{signal SIGSEGV}.
 
 The optional @var{type} argument specifies the type of the breakpoint to create,
 as defined below.
@@ -6773,7 +6776,10 @@ defaults to @code{gdb.WP_WRITE}.
 The optional @var{internal} argument allows the breakpoint to become invisible
 to the user.  The breakpoint will neither be reported when created, nor will it
 be listed in the output from @code{info breakpoints} (but will be listed with
-the @code{maint info breakpoints} command).
+the @code{maint info breakpoints} command).  It is also not deleted by the
+@code{delete} command.  When an internal signal catchpoint stops the
+program, @value{GDBN} prints the usual @samp{Program received signal}
+message, as if no catchpoint were set.
 
 The optional @var{temporary} argument makes the breakpoint a temporary
 breakpoint.  Temporary breakpoints are deleted after they have been hit.  Any
@@ -6827,9 +6833,9 @@ Hardware assisted access watchpoint.
 
 @vindex BP_CATCHPOINT
 @item gdb.BP_CATCHPOINT
-Catchpoint.  Currently, this type can't be used when creating
-@code{gdb.Breakpoint} objects, but will be present in
-@code{gdb.Breakpoint} objects reported from
+Catchpoint.  Currently, this type can only be used to create signal
+catchpoints, @pxref{Set Catchpoints, , Setting Catchpoints}.  It will
+also be present in @code{gdb.Breakpoint} objects reported from
 @code{gdb.BreakpointEvent}s (@pxref{Events In Python}).
 @end vtable
 

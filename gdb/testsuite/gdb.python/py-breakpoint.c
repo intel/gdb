@@ -15,11 +15,22 @@
    You should have received a copy of the GNU General Public License
    along with this program.  If not, see  <http://www.gnu.org/licenses/>.  */
 
+#include <signal.h>
 #ifdef USE_PROBES
 #include <sys/sdt.h>
 #endif
 
 int result = 0;
+
+/* Set by the test to raise SIGSEGV.  */
+volatile int raise_sigsegv = 0;
+volatile int sigsegv_count = 0;
+
+void
+sigsegv_handler (int sig)
+{
+  sigsegv_count++;
+}
 
 namespace foo_ns
 {
@@ -69,6 +80,13 @@ int main (int argc, char *argv[])
 #ifdef USE_PROBES
       DTRACE_PROBE1 (test, result_updated, result);
 #endif
+    }
+
+  if (raise_sigsegv)
+    {
+      signal (SIGSEGV, sigsegv_handler);
+      raise (SIGSEGV);  /* First SIGSEGV.  */
+      raise (SIGSEGV);  /* Second SIGSEGV.  */
     }
 
   return 0; /* Break at end. */

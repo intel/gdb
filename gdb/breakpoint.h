@@ -1897,6 +1897,14 @@ extern bool is_catchpoint (struct breakpoint *b);
 extern void add_solib_catchpoint (const char *arg, bool is_load, bool is_temp,
 				  bool enabled);
 
+/* Create and install a signal catchpoint.  ARG is the list of signals
+   to catch, as for the "catch signal" command.  If TEMPFLAG is true the
+   catchpoint is a temporary one.  If INTERNAL is true the catchpoint is
+   an internal one.  */
+
+extern void catch_signal_command_wrapper (const char *arg, bool tempflag,
+					  bool internal);
+
 /* Create and insert a new software single step breakpoint for the
    current thread.  May be called multiple times; each time will add a
    new location to the set of potential addresses the next instruction

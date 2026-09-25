@@ -866,11 +866,11 @@ proc_with_prefix test_catchpoints {} {
 	return 0
     }
 
-    # Try to create a catchpoint, currently this isn't supported via
-    # the python api.
+    # Try to create a catchpoint other than a signal catchpoint,
+    # currently this isn't supported via the python api.
     gdb_test "python gdb.Breakpoint (\"syscall\", type=gdb.BP_CATCHPOINT)" \
 	[multi_line \
-	     "gdb.error.*: BP_CATCHPOINT not supported" \
+	     "gdb.error.*: Only signal catchpoints are supported\\." \
 	     "Error occurred in Python:.*"] \
 	"create a catchpoint via the api"
 
@@ -911,6 +911,123 @@ proc_with_prefix test_catchpoints {} {
 	"end" "" \
 	"python gdb.events.stop.connect (stop_handler)" ""
     gdb_test "continue" "Stopped at catchpoint event: ${num}"
+}
+
+# Test signal catchpoints created with gdb.Breakpoint.
+
+proc_with_prefix test_signal_catchpoints {} {
+
+    set end_loc ${::srcfile}:[gdb_get_line_number "Break at end."]
+    set pyfile [gdb_remote_download host \
+		    ${::srcdir}/${::subdir}/py-breakpoint.py]
+
+    # Start the program with no user breakpoints, make it raise
+    # SIGSEGV twice and load the catchpoint classes.
+    proc start_raising_sigsegv { pyfile } {
+	clean_restart ${::testfile}
+	if {![runto_main]} {
+	    return 0
+	}
+	delete_breakpoints
+	gdb_test_no_output "set var raise_sigsegv = 1"
+	gdb_test_no_output "source $pyfile" "load python file"
+	return 1
+    }
+
+    with_test_prefix "errors" {
+	if {![start_raising_sigsegv $pyfile]} {
+	    return
+	}
+
+	gdb_test "python gdb.Breakpoint (type=gdb.BP_CATCHPOINT, line=1)" \
+	    [multi_line \
+		 "RuntimeError.*: Catchpoints cannot be set by explicit location parameters\\." \
+		 "Error occurred in Python:.*"] \
+	    "Catchpoint with explicit location"
+
+	gdb_test "python gdb.Breakpoint (\"signal NOSUCH\", type=gdb.BP_CATCHPOINT)" \
+	    [multi_line \
+		 "gdb.error.*: Unknown signal name 'NOSUCH'\\." \
+		 "Error occurred in Python:.*"] \
+	    "Catchpoint with unknown signal"
+
+	gdb_test "python gdb.Breakpoint (\"throw\", type=gdb.BP_CATCHPOINT)" \
+	    [multi_line \
+		 "gdb.error.*: Only signal catchpoints are supported\\." \
+		 "Error occurred in Python:.*"] \
+	    "Catchpoint for throw"
+    }
+
+    with_test_prefix "user-defined" {
+	if {![start_raising_sigsegv $pyfile]} {
+	    return
+	}
+
+	set num "XXX"
+	gdb_test_multiple "python c = gdb.Breakpoint (\"signal SIGSEGV\", type=gdb.BP_CATCHPOINT)" \
+	    "create" {
+	    -re -wrap "Catchpoint ($::decimal) \\(signal SIGSEGV\\)" {
+		set num $expect_out(1,string)
+		pass $gdb_test_name
+	    }
+	}
+
+	gdb_test "python print (c.type == gdb.BP_CATCHPOINT)" "True" \
+	    "check type"
+	gdb_test "info breakpoints" \
+	    "\r\n$num\[ \t\]+catchpoint\[ \t\]+keep\[ \t\]+y\[ \t\]+signal \"SIGSEGV\".*" \
+	    "listed"
+	gdb_test "continue" "Catchpoint $num \\(signal SIGSEGV\\), .*" \
+	    "stop at catchpoint"
+    }
+
+    with_test_prefix "internal, pass" {
+	if {![start_raising_sigsegv $pyfile]} {
+	    return
+	}
+
+	gdb_test_no_output "python c = PassSigsegv (\"signal SIGSEGV\", type=gdb.BP_CATCHPOINT, internal=True)" \
+	    "create catchpoint"
+	gdb_test "python print (c.number < 0)" "True" "negative number"
+	gdb_test "info breakpoints" \
+	    "No breakpoints, watchpoints, tracepoints, or catchpoints\\." \
+	    "not listed"
+	gdb_test "maint info breakpoints" \
+	    "\r\n-${::decimal}\[ \t\]+catchpoint\[ \t\]+keep\[ \t\]+y\[ \t\]+signal \"SIGSEGV\".*" \
+	    "listed by maint info breakpoints"
+
+	delete_breakpoints
+	gdb_test "python print (c.is_valid ())" "True" \
+	    "Checkpoint is not deleted"
+
+	# stop () returns False, so the program gets both signals
+	# without GDB stopping.
+	gdb_breakpoint $end_loc
+	gdb_continue_to_breakpoint "end marker" ".*Break at end\\..*"
+	gdb_test "print sigsegv_count" " = 2" "signal delivered"
+    }
+
+    with_test_prefix "internal, stop" {
+	if {![start_raising_sigsegv $pyfile]} {
+	    return
+	}
+
+	gdb_test_no_output "python c = StopSigsegv (\"signal SIGSEGV\", type=gdb.BP_CATCHPOINT, internal=True)" \
+	    "create"
+	gdb_breakpoint $end_loc
+
+	# GDB prints the usual "Program received signal" message, as if
+	# no catchpoint were set.
+	gdb_test "continue" \
+	    "\r\nProgram received signal SIGSEGV, Segmentation fault\\.\r\n.*" \
+	    "stop at first SIGSEGV"
+	gdb_test "continue" \
+	    "\r\nProgram received signal SIGSEGV, Segmentation fault\\.\r\n.*" \
+	    "stop at second SIGSEGV"
+
+	gdb_continue_to_breakpoint "end marker" ".*Break at end\\..*"
+	gdb_test "print sigsegv_count" " = 2" "signal delivered"
+    }
 }
 
 # Test auto-disable is effective when notifying breakpoint_modified.
@@ -957,6 +1074,7 @@ test_bkpt_thread_and_inferior
 test_bkpt_invisible
 test_hardware_breakpoints
 test_catchpoints
+test_signal_catchpoints
 test_watchpoints
 test_bkpt_internal
 test_bkpt_eval_funcs

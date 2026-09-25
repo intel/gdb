@@ -199,6 +199,15 @@ signal_catchpoint::print_it (const bpstat *bs) const
 
   get_last_target_status (nullptr, nullptr, &last);
 
+  /* An internal catchpoint has no number to show to the user.  Print
+     the usual "received signal" message, as if no catchpoint were
+     set.  */
+  if (!user_breakpoint_p (this))
+    {
+      print_signal_received_reason (uiout, last.sig ());
+      return PRINT_SRC_AND_LOC;
+    }
+
   signal_name = signal_to_name_or_int (last.sig ());
 
   annotate_catchpoint (number);
@@ -316,18 +325,19 @@ signal_catchpoint::explains_signal (enum gdb_signal sig)
    can be empty, meaning all signals.  CATCH_ALL is a flag indicating
    whether signals used internally by gdb should be caught; it is only
    valid if FILTER is NULL.  If FILTER is empty and CATCH_ALL is zero,
-   then internal signals like SIGTRAP are not caught.  */
+   then internal signals like SIGTRAP are not caught.  INTERNAL is true
+   if this should be an internal catchpoint.  */
 
 static void
 create_signal_catchpoint (int tempflag, std::vector<gdb_signal> &&filter,
-			  bool catch_all)
+			  bool catch_all, bool internal)
 {
   struct gdbarch *gdbarch = get_current_arch ();
 
   std::unique_ptr<signal_catchpoint> c
     (new signal_catchpoint (gdbarch, tempflag, std::move (filter), catch_all));
 
-  install_breakpoint (0, std::move (c), 1);
+  install_breakpoint (internal, std::move (c), 1);
 }
 
 
@@ -381,17 +391,13 @@ catch_signal_split_args (const char *arg, bool *catch_all)
   return result;
 }
 
-/* Implement the "catch signal" command.  */
+/* See breakpoint.h.  */
 
-static void
-catch_signal_command (const char *arg, int from_tty,
-		      struct cmd_list_element *command)
+void
+catch_signal_command_wrapper (const char *arg, bool tempflag, bool internal)
 {
-  int tempflag;
   bool catch_all = false;
   std::vector<gdb_signal> filter;
-
-  tempflag = command->context () == CATCH_TEMPORARY;
 
   arg = skip_spaces (arg);
 
@@ -404,7 +410,19 @@ catch_signal_command (const char *arg, int from_tty,
   if (arg != NULL)
     filter = catch_signal_split_args (arg, &catch_all);
 
-  create_signal_catchpoint (tempflag, std::move (filter), catch_all);
+  create_signal_catchpoint (tempflag, std::move (filter), catch_all,
+			    internal);
+}
+
+/* Implement the "catch signal" command.  */
+
+static void
+catch_signal_command (const char *arg, int from_tty,
+		      struct cmd_list_element *command)
+{
+  bool tempflag = command->context () == CATCH_TEMPORARY;
+
+  catch_signal_command_wrapper (arg, tempflag, false);
 }
 
 INIT_GDB_FILE (break_catch_sig)

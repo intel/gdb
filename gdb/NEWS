@@ -261,6 +261,11 @@ qXfer:features:read:target.xml
 
   ** Added the new event gdb.post_attach.
 
+  ** gdb.Breakpoint can now create signal catchpoints, by passing
+     gdb.BP_CATCHPOINT as the type and a spec like "signal SIGSEGV".
+     Together with the 'internal' argument, this allows creating
+     signal catchpoints that are hidden from the user.
+
 * New MI commands
 
 -shadow-stack-list-frames

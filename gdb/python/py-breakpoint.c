@@ -27,6 +27,7 @@
 #include "gdbthread.h"
 #include "observable.h"
 #include "cli/cli-script.h"
+#include "cli/cli-utils.h"
 #include "ada-lang.h"
 #include "arch-utils.h"
 #include "language.h"
@@ -884,6 +885,13 @@ bppy_init_validate_args (const char *spec, char *source,
 			     "location parameters."));
 	  return -1;
 	}
+      else if (type == bp_catchpoint)
+	{
+	  PyErr_SetString (PyExc_RuntimeError,
+			   _("Catchpoints cannot be set by explicit "
+			     "location parameters."));
+	  return -1;
+	}
       else
 	{
 	  /* Otherwise, ensure some explicit locations are defined.  */
@@ -1049,7 +1057,18 @@ bppy_init (PyObject *self, PyObject *args, PyObject *kwargs)
 	    break;
 	  }
 	case bp_catchpoint:
-	  error (_("BP_CATCHPOINT not supported"));
+	  {
+	    /* SPEC is as for the "catch" command.  Only signal
+	       catchpoints are supported, e.g. "signal SIGSEGV".  */
+	    const char *arg = skip_spaces (spec);
+	    std::string kind = extract_arg (&arg);
+
+	    if (kind != "signal")
+	      error (_("Only signal catchpoints are supported."));
+
+	    catch_signal_command_wrapper (arg, temporary_bp, internal_bp);
+	    break;
+	  }
 	default:
 	  error(_("Do not understand breakpoint type to set."));
 	}

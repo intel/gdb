@@ -263,5 +263,36 @@ foreach device $sycl_device_list {
 	    }
 	}
 	gdb_assert {$branches_step == 2} "stepped into both branches"
+
+	# Test inferior calls in 512 GRF mode on XE3P platforms.
+	if {![is_xe3p $device]} {
+	    continue
+	}
+	clean_restart "${testfile}"
+	set grf_count 512
+	with_test_prefix "$grf_count GRF mode" {
+	    gdb_test_no_output "set env IGC_TotalGRFNum=$grf_count"
+	    if {![sycl_start $device]} {
+		unsupported "Cannot start SYCL application"
+		continue
+	    }
+
+	    gdb_breakpoint "$srcfile:$inside_kernel" {temporary}
+	    gdb_continue_to_breakpoint "kernel after variable declaration" \
+		".*$srcfile:$inside_kernel.*"
+
+	    set grfs [capture_command_output "pipe info registers grf | wc -l" \
+					     "invalid"]
+	    if {$grfs == $grf_count} {
+		pass "grf register count is $grf_count"
+		test_inferior_calls 3 $inside_kernel
+		test_infcall_abort $inside_kernel
+	    } else {
+		# IGC_TotalGRFNum is a compiler debug flag, it may be ignored,
+		# e.g. by an older compiler.
+		verbose -log "Got $grfs GRF registers, expected $grf_count"
+		unsupported "IGC_TotalGRFNum was ignored"
+	    }
+	}
     }
 }

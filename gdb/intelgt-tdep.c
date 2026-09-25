@@ -706,9 +706,9 @@ struct intelgt_gdbarch_data
 					this->cr0_regnum, 0, sizeof (uint32_t),
 					(gdb_byte *) &cr0_0,
 					_("Cannot determine GRF mode."));
-	    int framedesc_regnum = ((cr0_0 & (1 << 13))
-				    ? large_grf_count : small_grf_count) - 1;
-	    gdb_assert (framedesc_regnum < grf_count);
+	    int framedesc_regnum
+	      = ((cr0_0 & (1 << 13)) ? large_grf_count : small_grf_count) - 1
+		+ regset_ranges[intelgt::regset_grf].start;
 	    return framedesc_regnum;
 	  }
 

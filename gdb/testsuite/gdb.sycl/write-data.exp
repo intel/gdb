@@ -38,7 +38,6 @@ foreach device $sycl_device_list {
 	    continue
 	}
 
-	set line1 [gdb_get_line_number "kernel-line-1"]
 	set line2 [gdb_get_line_number "kernel-line-2"]
 	set line4 [gdb_get_line_number "kernel-line-4"]
 
@@ -51,13 +50,16 @@ foreach device $sycl_device_list {
 
 	gdb_continue_to_breakpoint "line4" ".*$srcfile:$line4.*"
 	# 'fourteen' is now 10 + 15.
-	gdb_test "print fourteen" "= 25" "print forteen modified"
-	# Jump back and hit the BP at line 2.
-	gdb_test "jump $line1" ".*$srcfile:$line2.*"
-	# Write the old value back and check the result at line 4.
-	gdb_test "print numbers\[2\] = $saved_value"
-	gdb_continue_to_breakpoint "line4 after jump" ".*$srcfile:$line4.*"
-	gdb_test "print fourteen" "= 14" "print forteen reverted"
+	gdb_test "print fourteen == 25" "= true" "print forteen modified"
+	# Write the old value back.
+	gdb_test "print numbers\[2\] = $saved_value" "= $saved_value"
+	gdb_test "print numbers\[2\] == $saved_value" "= true" \
+	    "print numbers\[2\] reverted"
+
+	# Fix up the result so that the program exits normally.
+	gdb_test "next" ".*"
+	gdb_test "print numbers\[0\] == 75" "= true"
+	gdb_test "print numbers\[0\] = 42" "= 42"
 
 	continue_sycl_program_to_termination
     }

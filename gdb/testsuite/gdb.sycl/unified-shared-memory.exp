@@ -75,6 +75,8 @@ foreach device $sycl_device_list {
 	    }
 	}
 
+	gdb_assert {$sigsegv_count == 0}
+
 	# Access the array from the host.
 	with_test_prefix "outside" {
 	    gdb_test "print in\[0\]"   "= 123"

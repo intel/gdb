@@ -5871,8 +5871,32 @@ bpstat_check_breakpoint_conditions (bpstat *bs, thread_info *thread)
     }
 
   /* Evaluate extension language breakpoints that have a "stop" method
-     implemented.  */
-  bs->stop = breakpoint_ext_lang_cond_says_stop (b);
+     implemented.  The method of an internal catchpoint, which GDB itself
+     owns, may evaluate expressions and call functions in the inferior.  Mark
+     the thread as evaluating a breakpoint condition while such a method runs,
+     exactly like the evaluation of a condition expression below, so that GDB
+     does not consume the events of other threads during the call.  */
+  if (b->type == bp_catchpoint && !user_breakpoint_p (b))
+    {
+      std::list<breakpoint *> &cond_eval_bps = thread->control.cond_eval_bps;
+
+      /* Check if we are already evaluating the same breakpoint.  This would
+	 lead to an infinite cycle.  */
+      if (std::find (cond_eval_bps.begin (), cond_eval_bps.end (), b)
+	  != cond_eval_bps.end ())
+	error (_("Aborting the stop method evaluation for the catchpoint:\n"
+		 "A cycle was detected during the evaluation."));
+
+      cond_eval_bps.push_back (b);
+      auto delete_bp = make_scope_exit ([&cond_eval_bps] ()
+	{
+	  cond_eval_bps.pop_back ();
+	});
+
+      bs->stop = breakpoint_ext_lang_cond_says_stop (b);
+    }
+  else
+    bs->stop = breakpoint_ext_lang_cond_says_stop (b);
 
   if (is_watchpoint (b))
     {

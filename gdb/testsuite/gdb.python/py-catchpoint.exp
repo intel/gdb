@@ -1,0 +1,143 @@
+# Copyright (C) 2026 Free Software Foundation, Inc.
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# This file is part of the GDB testsuite.  It tests an internal signal
+# catchpoint whose Python stop method makes an inferior call, the way a
+# library auto-load script does to decide whether a signal is expected.
+#
+# Several threads raise SIGSEGV at about the same time while such a call is
+# running.  GDB has to defer the events of the other threads until the call
+# is done, so the call must not be abandoned, and no signal must reach the
+# program without the stop method having asked about it.
+
+load_lib gdb-python.exp
+
+require allow_python_tests
+
+standard_testfile
+
+if { [prepare_for_testing "failed to prepare" ${testfile} ${srcfile} \
+	  {debug pthreads}] } {
+    return -1
+}
+
+set pyfile [gdb_remote_download host ${srcdir}/${subdir}/${testfile}.py]
+
+# Start the program, stop in main and create the catchpoint.  Return 1 on
+# success.  ANSWER to stop handle that the query gives to GDB, SECONDS is how
+# long the query sleeps, and THREADS_RAISE says whether the threads raise a
+# signal besides the main thread.
+
+proc start_with_catchpoint { answer seconds threads_raise } {
+    clean_restart ${::testfile}
+    if {![runto_main]} {
+	return 0
+    }
+    delete_breakpoints
+
+    gdb_test_no_output "set var query_answer = $answer"
+    gdb_test_no_output "set var query_seconds = $seconds"
+    gdb_test_no_output "set var threads_raise = $threads_raise"
+    gdb_test_no_output "source ${::pyfile}" "load python file"
+    gdb_test_no_output \
+	"python c = QueryingSigsegv (\"signal SIGSEGV\",\
+	     type=gdb.BP_CATCHPOINT, internal=True)" \
+	"create catchpoint"
+
+    # An internal catchpoint is not listed and is not deleted by "delete".
+    gdb_test "python print (c.number < 0)" "True" "negative number"
+    gdb_test "info breakpoints" \
+	"No breakpoints, watchpoints, tracepoints, or catchpoints\\." \
+	"not listed"
+
+    return 1
+}
+
+# Every thread raises SIGSEGV, and the query confirms each of them, so the
+# program runs to the end without a single user visible stop.
+
+proc_with_prefix test_pass {} {
+    if {![start_with_catchpoint 1 3 1]} {
+	return
+    }
+
+    # The number of signals the program raises.  Read it from the program, so
+    # that changing the number of threads there is enough.
+    set nr_signals [expr [get_integer_valueof "nr_threads" 0] + 1]
+    gdb_assert {$nr_signals > 1} "Several threads raise a signal"
+
+    gdb_test "break all_done" "Breakpoint $::decimal at .*" "break at all_done"
+
+    # Count the decisions instead of matching them as consecutive lines: the
+    # thread exit messages are printed in between.  The inferior call sleeps,
+    # so allow for the query of every signal.
+    set nr_passed 0
+    set bp_hit "Breakpoint $::decimal, all_done \\(\\)"
+    with_timeout_factor [expr 2 * $nr_signals] {
+	gdb_test_multiple "continue" "run to all_done" {
+	    -re "Expected SIGSEGV: not stopping\\.\r\n" {
+		incr nr_passed
+		exp_continue
+	    }
+	    -re "\[^\r\n\]*SIGSEGV: stopping\\.\r\n" {
+		fail $gdb_test_name
+	    }
+	    -re "received signal SIGSEGV\[^\r\n\]*\r\n" {
+		fail $gdb_test_name
+	    }
+	    -re "$bp_hit\[^\r\n\]*\r\n\[^\r\n\]*\r\n$::gdb_prompt $" {
+		gdb_assert {$nr_passed == $nr_signals} $gdb_test_name
+	    }
+	}
+    }
+
+    # The program got every signal, and GDB asked about every one of them.
+    gdb_test "print sigsegv_count" " = $nr_signals" "signals delivered"
+    gdb_test "print query_count" " = $nr_signals" "every signal queried"
+}
+
+# The query refuses the signal, so GDB stops for it, exactly as if no
+# catchpoint were set.  Only the main thread raises one, so that the stop is
+# the last thing that happens in both modes.
+
+proc_with_prefix test_stop {} {
+    if {![start_with_catchpoint 0 3 0]} {
+	return
+    }
+
+    with_timeout_factor 4 {
+	gdb_test "continue" \
+	    [multi_line \
+		 "Continuing\\." \
+		 ".*Unexpected SIGSEGV: stopping\\." \
+		 "" \
+		 "\[^\r\n\]* received signal SIGSEGV, Segmentation fault\\." \
+		 ".*"] \
+	    "stop at SIGSEGV"
+    }
+
+    # The signal was queried once and is not delivered to the program, since
+    # GDB stopped before passing it on.
+    gdb_test "print query_count" " = 1" "one query"
+    gdb_test "print sigsegv_count" " = 0" "signal not delivered"
+}
+
+foreach_with_prefix non_stop {off on} {
+    save_vars { ::GDBFLAGS } {
+	append ::GDBFLAGS " -ex \"set non-stop $non_stop\""
+	test_pass
+	test_stop
+    }
+}

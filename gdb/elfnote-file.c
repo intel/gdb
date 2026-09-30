@@ -113,7 +113,8 @@ iterate_file_mappings (gdb::byte_vector *section, type *ulong_type, bfd *cbfd,
   ULONGEST page_size = unpack_long (ulong_type, descdata);
   descdata += addr_size;
 
-  if (section->size () < 2 * addr_size + count * 3 * addr_size)
+  if (section->size () < (2 * addr_size)
+      || count > (section->size () - 2 * addr_size) / (3 * addr_size))
     {
       warning (_("malformed note - too short for supplied file count"));
       return;
@@ -124,7 +125,7 @@ iterate_file_mappings (gdb::byte_vector *section, type *ulong_type, bfd *cbfd,
   /* Make sure that the correct number of filenames exist.  Complain
      if there aren't enough or are too many.  */
   char *f = filenames;
-  for (int i = 0; i < count; i++)
+  for (ULONGEST i = 0; i < count; i++)
     {
       if (f >= descend)
 	{
@@ -160,7 +161,7 @@ iterate_file_mappings (gdb::byte_vector *section, type *ulong_type, bfd *cbfd,
 
   pre_cb (count);
 
-  for (int i = 0; i < count; i++)
+  for (ULONGEST i = 0; i < count; i++)
     {
       ULONGEST start = unpack_long (ulong_type, descdata);
       descdata += addr_size;
@@ -178,6 +179,6 @@ iterate_file_mappings (gdb::byte_vector *section, type *ulong_type, bfd *cbfd,
       if (vma_map_it != vma_map.end ())
 	build_id = vma_map_it->second;
 
-      cb (i, build_id, {start, end-start, file_ofs, filename});
+      cb ((int) i, build_id, {start, end-start, file_ofs, filename});
     }
 }

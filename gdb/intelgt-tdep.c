@@ -5707,7 +5707,7 @@ intelgt_displaced_step_copy_insn (gdbarch *gdbarch, CORE_ADDR from,
 	      inst[1] |= 0xc0;
 	    break;
 
-	  case intelgt::XE_INVALID:
+	  default:
 	    /* We already have a device switch above, it should not be
 	       possible to end up here.  */
 	    gdb_assert_not_reached ("Unsupported device id 0x%" PRIx32,

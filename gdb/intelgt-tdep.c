@@ -2076,13 +2076,13 @@ intelgt_make_prstatus (bfd *obfd, char *obuf, int *obufsize, uint64_t tid,
 		       int regs_size)
 {
   int note_len = 8 + 4 + 4 + regs_size;
-  char *data = (char *) calloc (note_len, 1);
-  bfd_put_64 (obfd, tid, data);
-  bfd_put_32 (obfd, signal, data + 8);
-  bfd_put_32 (obfd, slm, data + 12);
-  memcpy (data + 16, regs, regs_size);
-  return elfcore_write_note (obfd, obuf, obufsize, "CORE", NT_PRSTATUS, data,
-			     note_len);
+  gdb::byte_vector data (note_len, 0);
+  bfd_put_64 (obfd, tid, data.data ());
+  bfd_put_32 (obfd, signal, data.data () + 8);
+  bfd_put_32 (obfd, slm, data.data () + 12);
+  memcpy (data.data () + 16, regs, regs_size);
+  return elfcore_write_note (obfd, obuf, obufsize, "CORE", NT_PRSTATUS,
+			     data.data (), data.size ());
 }
 
 /* Implement the "iterate_over_regset_sections" gdbarch method.

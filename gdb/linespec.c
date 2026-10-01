@@ -1656,8 +1656,8 @@ linespec_parse_line_offset (const char *string)
   /* Right now, we only allow base 10 for offsets.  We also
      don't allow anything outside of integer range because
      that could have a sign mismatch.  */
-  long l = atol (string);
-  if (l > long (INT_MAX) || l < long (INT_MIN))
+  long long l = strtoll (string, nullptr, 10);
+  if (l > INT_MAX || l < INT_MIN)
     error (_("Line %s out of integer range %d - %d."), start,
 	   INT_MIN, INT_MAX);
 

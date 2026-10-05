@@ -293,6 +293,13 @@ proc gdbserver_default_get_comm_port { port } {
     return "$port"
 }
 
+# Return 1 if "env" on the target supports the -C (--chdir) option.
+
+gdb_caching_proc gdbserver_env_has_chdir {} {
+    set status [lindex [remote_exec target "env -C / true"] 0]
+    return [expr {$status == 0}]
+}
+
 # Start a gdbserver process with initial OPTIONS and trailing ARGUMENTS.
 # The port will be filled in between them automatically.
 #
@@ -346,6 +353,33 @@ proc gdbserver_start { options arguments } {
 
     set gdbserver [find_gdbserver]
 
+    # An inferior that gdbserver creates at startup inherits the CWD
+    # of gdbserver, so "set cwd" does not apply to it.  Start the
+    # inferior in the requested CWD through a wrapper instead.  This
+    # way gdbserver itself stays in the testsuite directory, and its
+    # own core dumps are still detected.  gdbserver concatenates
+    # multiple --wrapper options incorrectly, so don't add one if the
+    # caller already passes a wrapper.  With --multi (extended-remote),
+    # GDB starts the inferior with "run" and sends the "set cwd" value
+    # itself, so no wrapper is needed.
+    set cwd_wrapper ""
+    if { [info exists ::inferior_cwd] && ![is_remote target]
+	 && [string first "--multi" $options] == -1 } {
+	if { [istarget *-*-mingw*] || [istarget *-*-cygwin*] } {
+	    warning "gdbserver does not support --wrapper on this target\
+		     (PR server/15967), core files may not be generated in\
+		     $::inferior_cwd"
+	} elseif { [string first "--wrapper" $options] != -1 } {
+	    warning "gdbserver already has a --wrapper, core files\
+		     may not be generated in $::inferior_cwd"
+	} elseif { ![gdbserver_env_has_chdir] } {
+	    warning "env does not support -C, core files may not be\
+		     generated in $::inferior_cwd"
+	} else {
+	    set cwd_wrapper "--wrapper env -C $::inferior_cwd --"
+	}
+    }
+
     # Loop till we find a free port.
     while 1 {
 	# Fire off the debug agent.
@@ -398,6 +432,9 @@ proc gdbserver_start { options arguments } {
 	    }
 	}
 
+	if { $cwd_wrapper != "" } {
+	    append gdbserver_command " $cwd_wrapper"
+	}
 	if { $options != "" } {
 	    append gdbserver_command " $options"
 	}

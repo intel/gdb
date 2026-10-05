@@ -50,6 +50,11 @@ if {$core_works} {
     if {[gdb_test_no_output "set cwd $coredir" \
 	     "set cwd to temporary directory for core dumps"]} {
 	set core_works 0
+    } else {
+	# "set cwd" has no effect on the inferior that gdbserver
+	# creates at startup with "target remote".  Have
+	# gdbserver_start pass the directory to it instead.
+	set ::inferior_cwd $coredir
     }
 }
 

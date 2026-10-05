@@ -7632,6 +7632,9 @@ proc gdb_start { } {
 }
 
 proc gdb_exit { } {
+    # The INFERIOR_CWD set by set_inferior_cwd_to_output_dir should not
+    # outlive the GDB session.
+    unset -nocomplain ::inferior_cwd
     catch default_gdb_exit
 }
 
@@ -10140,13 +10143,19 @@ if {[info exists GDB_PARALLEL]} {
 
 proc set_inferior_cwd_to_output_dir {} {
     # Note this sets the inferior's cwd ("set cwd"), not GDB's ("cd").
-    # If GDB crashes, we want its core dump in gdb/testsuite/, not in
-    # the testcase's dir, so we can detect the unexpected core at the
+    # If GDB or GDBSERVER crashes, we want its core dump in gdb/testsuite/,
+    # not in the testcase's dir, so we can detect the unexpected core at the
     # end of the test run.
     if {![is_remote host]} {
 	set output_dir [standard_output_file ""]
 	gdb_test_no_output "set cwd $output_dir" \
 	    "set inferior cwd to test directory"
+
+	# With "target remote", the inferior that gdbserver creates
+	# at startup inherits gdbserver's CWD, and "set cwd" has no
+	# effect on it.  Record the requested CWD so that
+	# gdbserver_start can pass it to the inferior.
+	set ::inferior_cwd $output_dir
     }
 }
 

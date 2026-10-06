@@ -52,6 +52,7 @@ if { [is_remote target] } {
 # a borked session.
 proc setup_gdb { binfile srcfile } {
     clean_restart $binfile
+    set_inferior_cwd_to_output_dir
 
     if ![runto_main] {
 	return -code return
@@ -400,6 +401,10 @@ if {[target_info exists gdb_protocol]
     set sm_modes { off }
 } else {
     set sm_modes { off on }
+}
+
+if {[gdb_protocol_is_remote]} {
+    kfail "IGDB-7380" "vfork parent crashes on breakpoint left after detach"
 }
 
 # A few of these tests require a little more time than the standard timeout

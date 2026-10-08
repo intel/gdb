@@ -973,9 +973,11 @@ i387_guess_xsave_layout (uint64_t xcr0, size_t xsave_size,
       layout.tilecfg_offset = 2752;
       layout.tiledata_offset = 2816;
     }
-  else if (HAS_PKRU (xcr0) && xsave_size == 2696)
+  else if (HAS_PKRU (xcr0) && (xsave_size == 2696 || xsave_size == 11008))
     {
-      /* Intel CPUs supporting PKRU.  */
+      /* Intel CPUs supporting PKRU.  A 32-bit debuggee on a system with
+	 Intel AMX support still has an XSAVE area size of 11008 bytes, even
+	 when Intel AMX is not enabled in XCR0.  */
       layout.avx_offset = 576;
       layout.apx_offset = 960;
       layout.k_offset = 1088;

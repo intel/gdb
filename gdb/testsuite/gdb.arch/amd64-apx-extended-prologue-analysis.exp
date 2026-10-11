@@ -36,6 +36,9 @@
 #  - single pushes of %r16 - %r31: with only EGPR enabled, the compiler saves
 #    the registers of nocsr with more than 16 single pushes.
 #
+#  - pushp frame setup: with PPX enabled, clang starts the frame setup with
+#    pushp %rbp instead of push %rbp.#
+#
 # As in amd64-extended-prologue-analysis.exp, each case is tested with a
 # binary compiled from the C source, and with a binary assembled from the
 # assembly generated from it.  The assembly keeps testing the prologues the
@@ -43,13 +46,13 @@
 
 require allow_apx_tests
 
-standard_testfile .c -no-cfi.S .S -offset.S -egpr.S
+standard_testfile .c -no-cfi.S .S -offset.S -egpr.S -clang.S
 
 # Return {HAS_FRAME END REGS} for the prologue of FUNC, read from its
 # disassembly: whether it has a frame pointer setup, the address after the
 # prologue and the registers it saves, in push order.  The prologue is an
-# optional endbr64, an optional push %rbp followed by mov %rsp,%rbp, the
-# register pushes and an optional sub from %rsp.
+# optional endbr64, an optional push or pushp of %rbp followed by
+# mov %rsp,%rbp, the register pushes and an optional sub from %rsp.
 proc prologue_info { func } {
     set insns {}
     gdb_test_multiple "disassemble $func" "" -lbl {
@@ -71,7 +74,7 @@ proc prologue_info { func } {
 
     set has_frame 0
     set regs {}
-    if { [lindex $insns $i 1] eq "push %rbp"
+    if { [regexp {^pushp? %rbp$} [lindex $insns $i 1]]
 	 && [lindex $insns [expr {$i + 1}] 1] eq "mov %rsp,%rbp" } {
 	set has_frame 1
 	lappend regs rbp
@@ -172,6 +175,9 @@ set cases [list \
 	{-mapxf -fomit-frame-pointer -fno-asynchronous-unwind-tables} 0 \
     "single pushes of %r16 - %r31" $srcfile5 \
 	{-mapx-features=egpr -fno-omit-frame-pointer \
+	     -fno-asynchronous-unwind-tables} 0 \
+    "pushp frame setup" $srcfile6 \
+	{-mapx-features=egpr,push2pop2,ppx -fno-omit-frame-pointer \
 	     -fno-asynchronous-unwind-tables} 0]
 
 set n 0

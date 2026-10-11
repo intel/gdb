@@ -2855,11 +2855,30 @@ amd64_analyze_frame_setup (gdbarch *gdbarch, CORE_ADDR pc,
   bfd_endian byte_order = gdbarch_byte_order (gdbarch);
   gdb_byte buf[3];
   gdb_byte op = read_code_unsigned_integer (pc, 1, byte_order);
+  const CORE_ADDR start_pc = pc;
+
+  /* With a REX2 prefix (Intel APX), 0x55 is also "push %rbp", or
+     "pushp %rbp" with the PPX hint.  */
+  if (rex2_prefix_p (op))
+    {
+      gdb_byte payload = read_code_unsigned_integer (pc + 1, 1, byte_order);
+
+      /* 0x55 is push in opcode map 0, so REX2.M0 must be zero, and
+	 REX2.B4 and REX2.B3 must be zero, as they extend the register
+	 number in the opcode.  REX2.W is the PPX hint of pushp, and the
+	 other bits do not affect push.  */
+      const gdb_byte rex2_mask = (REX2_M << 4) | (REX_B << 4) | REX_B;
+      if ((payload & rex2_mask) != 0)
+	return start_pc;
+
+      pc += 2;
+      op = read_code_unsigned_integer (pc, 1, byte_order);
+    }
 
   if (op == 0x55) /* pushq %rbp.  */
     {
-      /* Take into account that we've executed the `pushq %rbp' that
-	 starts this instruction sequence.  */
+      /* Take into account that we've executed the `pushq %rbp' or
+	 `pushp %rbp' that starts this instruction sequence.  */
       cache->saved_regs[AMD64_RBP_REGNUM] = 0;
       cache->sp_offset += 8;
 
@@ -2893,7 +2912,7 @@ amd64_analyze_frame_setup (gdbarch *gdbarch, CORE_ADDR pc,
       return pc + 1;
     }
 
-  return pc;
+  return start_pc;
 }
 
 /* Check whether PC points at code pushing registers onto the stack.  If so,

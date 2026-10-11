@@ -39,7 +39,8 @@ bar (int x)
 
    push2p pushes its second register first.  Without a frame pointer, a
    single pushp comes first, to align the stack for push2p.  With only
-   EGPR enabled, the registers are saved with push.
+   EGPR enabled, the registers are saved with push, and clang starts the
+   frame setup with pushp %rbp.
 
    So to be able to unwind a register, GDB needs to skip the prologue
    past the register pushes and stack allocation (to access .cfi
@@ -78,7 +79,9 @@ foo (int a, int b, int c, int d)
 
    Without a frame pointer, a single pushp comes first, to align the stack
    for push2p.  With only EGPR enabled, the 24 registers are saved with
-   single pushes, more than there are legacy GPRs.  */
+   single pushes, more than there are legacy GPRs.  clang starts the frame
+   setup with pushp %rbp, does not save %r16 - %r31, and pushes %rax only
+   to align the stack.  */
 __attribute__ ((noinline, no_caller_saved_registers)) int
 nocsr (int x)
 {

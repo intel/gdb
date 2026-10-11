@@ -1,0 +1,195 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test that the amd64 prologue analyzer handles the Intel APX instructions
+# pushp, push2 and push2p, and pushes of the extended GPRs %r16 - %r31, in
+# functions without debug info.  When stopped after the prologue, the
+# registers it saves must be unwound.
+#
+# The cases are:
+#
+#  - w/o .cfi directives: GDB places the breakpoint after the prologue and
+#    unwinds the saved registers with the prologue analyzer only.
+#
+#  - with .cfi directives: GDB still places the breakpoint with the
+#    analyzer, but unwinds with the .cfi directives.  GDB can only unwind
+#    the saved registers if the breakpoint is past the prologue.
+#
+#  - offset initialization: without a frame pointer, GDB places the
+#    breakpoint at the function entry.  The test places a breakpoint after
+#    the prologue.  GDB computes the frame address from %rsp and the stack
+#    space the analyzed prologue uses.  A single push aligns the stack for
+#    the subsequent push2.
+#
+#  - single pushes of %r16 - %r31: with only EGPR enabled, the compiler saves
+#    the registers of nocsr with more than 16 single pushes.
+#
+# As in amd64-extended-prologue-analysis.exp, each case is tested with a
+# binary compiled from the C source, and with a binary assembled from the
+# assembly generated from it.  The assembly keeps testing the prologues the
+# analyzer is known to handle if compilers change how they generate them.
+
+require allow_apx_tests
+
+standard_testfile .c -no-cfi.S .S -offset.S -egpr.S
+
+# Return {HAS_FRAME END REGS} for the prologue of FUNC, read from its
+# disassembly: whether it has a frame pointer setup, the address after the
+# prologue and the registers it saves, in push order.  The prologue is an
+# optional endbr64, an optional push %rbp followed by mov %rsp,%rbp, the
+# register pushes and an optional sub from %rsp.
+proc prologue_info { func } {
+    set insns {}
+    gdb_test_multiple "disassemble $func" "" -lbl {
+	-re "\r\n\\s*($::hex) <\\+$::decimal>:\\s+(\[^\r\n\]*)(?=\r\n)" {
+	    set insn [regsub {^\{rex2[^\}]*\}} $expect_out(2,string) ""]
+	    set insn [regsub -all {\s+} [string trim $insn] " "]
+	    lappend insns [list $expect_out(1,string) $insn]
+	    exp_continue
+	}
+	-re -wrap "" {
+	    pass $gdb_test_name
+	}
+    }
+
+    set i 0
+    if { [lindex $insns $i 1] eq "endbr64" } {
+	incr i
+    }
+
+    set has_frame 0
+    set regs {}
+    if { [lindex $insns $i 1] eq "push %rbp"
+	 && [lindex $insns [expr {$i + 1}] 1] eq "mov %rsp,%rbp" } {
+	set has_frame 1
+	lappend regs rbp
+	incr i 2
+    }
+
+    while { [regexp {^push2?p? %(\w+)(?:,%(\w+))?$} [lindex $insns $i 1] \
+		 -> reg1 reg2] } {
+	# push2 pushes the second register first.
+	if { $reg2 ne "" } {
+	    lappend regs $reg2
+	}
+	lappend regs $reg1
+	incr i
+    }
+
+    if { [regexp {^sub \$0x[0-9a-f]+,%rsp$} [lindex $insns $i 1]] } {
+	incr i
+    }
+
+    return [list $has_frame [lindex $insns $i 0] $regs]
+}
+
+# Run to FUNC, past its prologue, and check that the registers it saves are
+# unwound.  CFI is true if the binary has .cfi directives.
+proc test_function { func cfi } {
+    lassign [prologue_info $func] has_frame end regs
+
+    if { $has_frame } {
+	# For a function with a frame pointer setup, GDB places the
+	# breakpoint after the prologue.
+	gdb_breakpoint $func
+	gdb_continue_to_breakpoint "continue to $func"
+	gdb_test "print \$pc == $end" " = 1" "stopped after the prologue"
+    } else {
+	gdb_breakpoint "*$end"
+	gdb_continue_to_breakpoint "continue past the prologue of $func"
+    }
+
+    gdb_test "backtrace" \
+	"#0 \[^\r\n\]+ $func \\(\\)\r\n#1 \[^\r\n\]+ main \\(\\)" \
+	"backtrace in $func"
+
+    foreach reg $regs {
+	# With a frame pointer, %rbp already holds the frame address of FUNC.
+	if { $has_frame && $reg eq "rbp" } {
+	    continue
+	}
+
+	# %rax returns the result, so a compiler may push it only to align
+	# the stack, as clang does in nocsr, and then not describe it in the
+	# CFI.
+	if { $cfi && $reg eq "rax" } {
+	    continue
+	}
+
+	# FUNC has not changed the saved registers yet.
+	with_test_prefix $reg {
+	    set caller_val [get_hexadecimal_valueof "\$$reg" "null"]
+	    gdb_test_no_output "set var \$$reg = \$$reg + 1"
+	    set new_val [get_hexadecimal_valueof "\$$reg" "null" \
+			     "get modified $reg"]
+	    gdb_test "up" " main \\(\\)" "go up to main"
+	    gdb_test "print/x \$$reg" " = $caller_val" "$reg unwound"
+	    gdb_test "down" " $func \\(\\)" "go back down to $func"
+	    gdb_test "print/x \$$reg" " = $new_val" "$reg in $func after down"
+	}
+    }
+}
+
+# Build EXE from SRCFILES with OPTS and test the prologues of foo and nocsr.
+# CFI is true if the binary has .cfi directives.
+proc test_case { exe srcfiles opts cfi } {
+    if { [prepare_for_testing "failed to prepare" $exe $srcfiles $opts] } {
+	return
+    }
+
+    foreach func { foo nocsr } {
+	with_test_prefix $func {
+	    clean_restart $exe
+	    if { ![runto_main] } {
+		return
+	    }
+	    test_function $func $cfi
+	}
+    }
+}
+
+# Name, assembly file, compiler flags of each case, and whether it has .cfi
+# directives.  -mgeneral-regs-only is needed for the
+# no_caller_saved_registers attribute of nocsr.
+set cases [list \
+    "w/o .cfi directives" $srcfile2 \
+	{-mapxf -fno-omit-frame-pointer -fno-asynchronous-unwind-tables} 0 \
+    "with .cfi directives" $srcfile3 \
+	{-mapxf -fno-omit-frame-pointer} 1 \
+    "offset initialization" $srcfile4 \
+	{-mapxf -fomit-frame-pointer -fno-asynchronous-unwind-tables} 0 \
+    "single pushes of %r16 - %r31" $srcfile5 \
+	{-mapx-features=egpr -fno-omit-frame-pointer \
+	     -fno-asynchronous-unwind-tables} 0]
+
+set n 0
+foreach { name asm_file flags cfi } $cases {
+    with_test_prefix $name {
+	incr n
+	set opts [list nodebug optimize=-O1 \
+		      additional_flags=-mgeneral-regs-only]
+	foreach flag $flags {
+	    lappend opts additional_flags=$flag
+	}
+
+	with_test_prefix "compiler gen" {
+	    test_case $testfile-$n-C $srcfile $opts $cfi
+	}
+
+	with_test_prefix "ASM source" {
+	    test_case $testfile-$n-S $asm_file nodebug $cfi
+	}
+    }
+}

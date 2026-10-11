@@ -338,7 +338,7 @@ amd64_dwarf_reg_to_regnum (struct gdbarch *gdbarch, int reg)
 
 /* Map architectural register numbers to gdb register numbers.  */
 
-static const int amd64_arch_regmap[16] =
+static const int amd64_arch_regmap[AMD64_APX_NUM_GPRS] =
 {
   AMD64_RAX_REGNUM,	/* %rax */
   AMD64_RCX_REGNUM,	/* %rcx */
@@ -355,7 +355,23 @@ static const int amd64_arch_regmap[16] =
   AMD64_R12_REGNUM,	/* %r12 */
   AMD64_R13_REGNUM,	/* %r13 */
   AMD64_R14_REGNUM,	/* %r14 */
-  AMD64_R15_REGNUM	/* %r15 */
+  AMD64_R15_REGNUM,	/* %r15 */
+  AMD64_R16_REGNUM,	/* %r16 */
+  AMD64_R16_REGNUM + 1,	/* %r17 */
+  AMD64_R16_REGNUM + 2,	/* %r18 */
+  AMD64_R16_REGNUM + 3,	/* %r19 */
+  AMD64_R16_REGNUM + 4,	/* %r20 */
+  AMD64_R16_REGNUM + 5,	/* %r21 */
+  AMD64_R16_REGNUM + 6,	/* %r22 */
+  AMD64_R16_REGNUM + 7,	/* %r23 */
+  AMD64_R16_REGNUM + 8,	/* %r24 */
+  AMD64_R16_REGNUM + 9,	/* %r25 */
+  AMD64_R16_REGNUM + 10,	/* %r26 */
+  AMD64_R16_REGNUM + 11,	/* %r27 */
+  AMD64_R16_REGNUM + 12,	/* %r28 */
+  AMD64_R16_REGNUM + 13,	/* %r29 */
+  AMD64_R16_REGNUM + 14,	/* %r30 */
+  AMD64_R16_REGNUM + 15,	/* %r31 */
 };
 
 static const int amd64_arch_regmap_len =
@@ -2396,8 +2412,9 @@ amd64_relocate_instruction (struct gdbarch *gdbarch,
 }
 
 
-/* The maximum number of saved registers.  This should include %rip.  */
-#define AMD64_NUM_SAVED_REGS	AMD64_NUM_GREGS
+/* The maximum number of saved registers.  This should include %rip and
+   %r16 - %r31 as of Intel APX.  */
+#define AMD64_NUM_SAVED_REGS	(AMD64_R31_REGNUM + 1)
 
 struct amd64_frame_cache
 {
@@ -2883,7 +2900,9 @@ amd64_analyze_frame_setup (gdbarch *gdbarch, CORE_ADDR pc,
    update CACHE and return pc after those pushes or CURRENT_PC, whichever is
    smaller.  Otherwise, return PC passed to this function.
 
-   In AMD64 prologue, we only expect GPRs being pushed onto the stack.  */
+   In AMD64 prologue, we only expect GPRs being pushed onto the stack.  With
+   Intel APX, these include the extended GPRs %r16 - %r31, and the registers
+   may also be pushed with pushp, push2 and push2p.  */
 
 static CORE_ADDR
 amd64_analyze_register_saves (CORE_ADDR pc, CORE_ADDR current_pc,
@@ -2891,8 +2910,8 @@ amd64_analyze_register_saves (CORE_ADDR pc, CORE_ADDR current_pc,
 {
   gdb_byte op;
 
-  /* Limit iterating to 16 GPRs available.  */
-  for (int i = 0; i < 16 && pc < current_pc; i++)
+  /* Limit iterating to the GPRs available with Intel APX.  */
+  for (int i = 0; i < AMD64_APX_NUM_GPRS && pc < current_pc; i++)
     {
       int reg = 0;
       int pc_offset = 0;
@@ -2912,11 +2931,78 @@ amd64_analyze_register_saves (CORE_ADDR pc, CORE_ADDR current_pc,
 	  if (target_read_code (pc + 1, &op, 1) == -1)
 	    return pc;
 	}
+      else if (rex2_prefix_p (op))
+	{
+	  if (target_read_code (pc + 1, &op, 1) == -1)
+	    return pc;
+
+	  /* For the REX2 prefix, see "REX2 prefix" in the Intel APX
+	     Architecture Specification.  push and pushp are only in opcode
+	     map 0, REX2.M0 must be zero.  */
+	  if ((op & (REX2_M << 4)) != 0)
+	    break;
+
+	  /* REX2.B3 and REX2.B4 extend the register number.  */
+	  reg += (op & (REX_B << 4)) | ((op & REX_B) << 3);
+	  pc_offset = 2;
+
+	  if (target_read_code (pc + 2, &op, 1) == -1)
+	    return pc;
+	}
+      else if (evex_prefix_p (op))
+	{
+	  gdb_byte insn[6];
+
+	  if (target_read_code (pc, insn, sizeof (insn)) == -1)
+	    return pc;
+
+	  /* push2 and push2p, see "PUSH2 and POP2" in the Intel APX
+	     Architecture Specification:
+
+	       byte | bit 7  6  5  4  3 | 2  1  0
+	       -----+-------------------+--------
+	       0    | 0x62
+	       1    |    R3 X3 B3 R4 B4 | 1  0  0   (map 4)
+	       2    |    W  V3 V2 V1 V0 | 1  0  0   (U = 1, pp = 0)
+	       3    |    0  0  0  ND V4 | 0  0  0   (ND = 1)
+
+	     followed by opcode 0xff and ModR/M with mod = 3, reg = 6.  */
+	  if ((insn[1] & 0x7) != 4 || (insn[2] & 0x3) != 0
+	      || (insn[3] & 0x10) == 0 || insn[4] != 0xff
+	      || MODRM_MOD_FIELD (insn[5]) != 3
+	      || MODRM_REG_FIELD (insn[5]) != 6)
+	    break;
+
+	  /* Order of pushes: register in EVEX.V4:vvvv is pushed first, then
+	     the one in EVEX.B4:B3 and ModR/M.rm.  All of these register
+	     bits but B4 are stored inverted.  */
+	  const gdb_byte p0 = insn[1];
+	  const gdb_byte p0_inv = ~insn[1];
+	  const gdb_byte p1_inv = ~insn[2];
+	  const gdb_byte p2_inv = ~insn[3];
+	  int regs[2]
+	    = { ((p2_inv << 1) & 0x10) | ((p1_inv >> 3) & 0x0f),
+		((p0 << 1) & 0x10) | ((p0_inv >> 2) & 0x08)
+		| MODRM_RM_FIELD (insn[5]) };
+
+	  cache->sp_offset += 8;
+	  cache->saved_regs[amd64_arch_reg_to_regnum (regs[0])]
+	    = -cache->sp_offset;
+	  cache->sp_offset += 8;
+	  cache->saved_regs[amd64_arch_reg_to_regnum (regs[1])]
+	    = -cache->sp_offset;
+
+	  pc += sizeof (insn);
+	  continue;
+	}
 
       /* push %rax|%rcx|%rdx|%rbx|%rsp|%rbp|%rsi|%rdi
 
 	 or with 0x41 prefix:
-	 push %r8|%r9|%r10|%r11|%r12|%r13|%r14|%r15.  */
+	 push %r8|%r9|%r10|%r11|%r12|%r13|%r14|%r15
+
+	 or with REX2 prefix (Intel APX):
+	 push or pushp of any of %rax - %r31.  */
       if (op < 0x50 || op > 0x57)
 	break;
 

@@ -1,0 +1,116 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test the warning-reply remote protocol feature: gdbserver warns about
+# a 'G' packet of the wrong size, and GDB reports the warning, which
+# arrives in a W.text packet ahead of the OK reply.
+
+load_lib gdbserver-support.exp
+
+require allow_gdbserver_tests
+
+standard_testfile normal.c
+
+if {[build_executable "failed to prepare" $testfile $srcfile debug]} {
+    return -1
+}
+
+foreach_with_prefix non_stop { off on } {
+    foreach_with_prefix packet_state { auto on off } {
+	clean_restart $testfile
+
+	# Some boards already connect to a remote target.  Disconnect so
+	# that the packet setting below applies to the next connection.
+	gdb_test "disconnect" ".*"
+
+	gdb_test_no_output "set non-stop $non_stop"
+
+	gdb_test "set remote warning-reply-packet $packet_state" \
+	    "Support for the 'warning-reply' packet on future remote targets is set to \"$packet_state\"\\."
+
+	# Start gdbserver with the program, and connect to it with the
+	# board's protocol (target remote by default).  The program is
+	# stopped at its entry point.
+	if { [gdbserver_run ""] != 0 } {
+	    fail "connect to gdbserver"
+	    continue
+	}
+
+	gdb_breakpoint "main"
+	gdb_continue_to_breakpoint "main" ".*$srcfile:$decimal.*"
+
+	# Read the registers, and write the same values back with one
+	# extra byte.  gdbserver ignores the extra byte, so the registers
+	# do not change, but it warns that the 'G' packet has the wrong
+	# size.
+	set regs ""
+	gdb_test_multiple "maint packet g" "read registers" {
+	    -re -wrap "received: \"(\[0-9a-fx\]+)\"" {
+		set regs $expect_out(1,string)
+		pass $gdb_test_name
+	    }
+	}
+
+	if { $regs == "" } {
+	    untested "could not read the registers"
+	    continue
+	}
+
+	# Registers of an optional register set that is not active, e.g.
+	# the shadow stack pointer when shadow stacks are not enabled, read
+	# as "xx".  A 'G' packet must contain hex digits, so write zeros for
+	# them.  Such registers cannot be written while they are not in use,
+	# so the write has no effect.
+	set g_regs [string map {x 0} $regs]
+
+	set wrong_size \
+	    "Wrong sized register packet \\(expected $decimal bytes, got $decimal\\)"
+
+	# With the feature, GDB reports the warning before the OK reply.
+	# Without it, there is only the OK reply, and gdbserver prints the
+	# warning on its own stderr.
+	if { $packet_state == "off" } {
+	    set test "no warning for too-long G packet"
+	    set expected [list OK]
+	} else {
+	    set test "warning for too-long G packet"
+	    set expected [list warning OK]
+	}
+
+	set seen {}
+	gdb_test_multiple "maint packet G${g_regs}00" $test -lbl {
+	    -re "\r\nwarning: ${wrong_size}(?=\r\n)" {
+		lappend seen warning
+		exp_continue
+	    }
+	    -re "\r\nreceived: \"OK\"(?=\r\n)" {
+		lappend seen OK
+		exp_continue
+	    }
+	    -re -wrap "" {
+		verbose -log "seen: $seen"
+		gdb_assert { $seen == $expected } $gdb_test_name
+	    }
+	}
+
+	# The register data is too long to be used in a regular expression so
+	# gdb_test_multiple is used instead of gdb_test.
+	gdb_test_multiple "maint packet g" "registers unchanged" {
+	    -re -wrap "received: \"(\[0-9a-fx\]+)\"" {
+		gdb_assert { $expect_out(1,string) eq $regs } $gdb_test_name
+	    }
+	}
+    }
+}

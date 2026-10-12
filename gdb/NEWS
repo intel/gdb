@@ -58,6 +58,11 @@ info proc environ
   Print the initial environment variables of the specified process.
   Supported on Linux.
 
+set remote warning-reply-packet
+show remote warning-reply-packet
+  Set/show the use of the warning-reply feature, which lets the remote
+  stub send warnings ahead of the reply to any packet.
+
 * Changed commands
 
 * New "-shadow" command line option for the backtrace command to print the
@@ -241,6 +246,15 @@ qDeltaThreadList
 
   Query packet to check if the target supports sending a delta list of
   threads.
+
+W.text
+
+  The remote stub may send this packet ahead of the reply to any packet,
+  for example to report a problem with a request that succeeded only in
+  part.  GDB reports the text as a warning and goes on to wait for the
+  reply.  GDB indicates support by supplying warning-reply+ in the
+  qSupported packet.  The remote stub only sends these packets if GDB
+  indicated support for them.
 
 * Changed remote packets
 

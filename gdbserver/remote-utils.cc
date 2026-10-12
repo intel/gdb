@@ -1835,4 +1835,23 @@ monitor_output (const char *msg)
   free (buf);
 }
 
+/* See remote-utils.h.  */
+
+void
+send_warning_reply (const char *format, ...)
+{
+  client_state &cs = get_client_state ();
+
+  va_list ap;
+  va_start (ap, format);
+  std::string msg = string_vprintf (format, ap);
+  va_end (ap);
+
+  if (gdb_connected () && cs.warning_reply_supported
+      && gdb_awaiting_reply ())
+    putpkt (string_printf ("W.%s", msg.c_str ()).data ());
+  else
+    warning ("%s", msg.c_str ());
+}
+
 #endif

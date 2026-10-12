@@ -416,6 +416,10 @@ enum {
      errors, and so they should not need to check for this feature.  */
   PACKET_accept_error_message,
 
+  /* Whether GDB accepts W.text warning packets ahead of the reply to
+     any packet.  */
+  PACKET_accept_warning_reply,
+
   /* Support TARGET_WAITKIND_UNAVAILABLE.  */
   PACKET_unavailable,
 
@@ -6083,6 +6087,8 @@ static const struct protocol_feature remote_protocol_features[] = {
     PACKET_memory_tagging_feature },
   { "error-message", PACKET_ENABLE, remote_supported_packet,
     PACKET_accept_error_message },
+  { "warning-reply", PACKET_ENABLE, remote_supported_packet,
+    PACKET_accept_warning_reply },
   { "binary-upload", PACKET_DISABLE, remote_supported_packet, PACKET_x },
   { "vRun", PACKET_ENABLE, remote_supported_packet, PACKET_vRun },
   { "R", PACKET_ENABLE, remote_supported_packet, PACKET_R },
@@ -6245,6 +6251,10 @@ remote_target::remote_query_supported ()
       if (m_features.packet_set_cmd_state (PACKET_accept_error_message)
 	  != AUTO_BOOLEAN_FALSE)
 	remote_query_supported_append (&q, "error-message+");
+
+      if (m_features.packet_set_cmd_state (PACKET_accept_warning_reply)
+	  != AUTO_BOOLEAN_FALSE)
+	remote_query_supported_append (&q, "warning-reply+");
 
       q = "qSupported:" + q;
       putpkt (q.c_str ());
@@ -11121,6 +11131,18 @@ remote_target::getpkt (gdb::char_vector *buf, bool forever, bool *is_notif)
 	  /* Skip the ack char if we're in no-ack mode.  */
 	  if (!rs->noack_mode)
 	    remote_serial_write ("+", 1);
+
+	  /* With the warning-reply feature, the stub may send W.text
+	     warnings ahead of the reply to any packet.  Report them and
+	     read the reply.  This is also done for callers that wait for
+	     stop replies: the "W AA" exit stop reply has hex digits after
+	     the 'W', so it is never confused with a warning.  */
+	  if ((*buf)[0] == 'W' && (*buf)[1] == '.')
+	    {
+	      warning ("%s", &(*buf)[2]);
+	      continue;
+	    }
+
 	  if (is_notif != NULL)
 	    *is_notif = false;
 	  return val;
@@ -17259,6 +17281,9 @@ Show the maximum size of the address (in bits) in a memory packet."), NULL,
 
   add_packet_config_cmd (PACKET_accept_error_message,
 			 "error-message", "error-message", 0);
+
+  add_packet_config_cmd (PACKET_accept_warning_reply,
+			 "warning-reply", "warning-reply", 0);
 
   add_packet_config_cmd (PACKET_unavailable,
 			 "U stop reply", "unavailable-stop-reply", 0);

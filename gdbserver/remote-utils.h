@@ -88,6 +88,15 @@ int relocate_instruction (CORE_ADDR *to, CORE_ADDR oldloc);
 
 void monitor_output (const char *msg);
 
+/* Report a warning, formatted from FORMAT and the printf-style
+   arguments, to GDB.  If GDB is waiting for the reply to a request and
+   reported support for the warning-reply feature, send the warning in
+   a W.text packet, ahead of the reply.  Otherwise, for example while
+   processing an event that is reported with an asynchronous stop
+   notification in non-stop mode, print it on gdbserver's stderr.  */
+
+void send_warning_reply (const char *format, ...) ATTRIBUTE_PRINTF (1, 2);
+
 /* Return the ID as used in the remote protocol for the given target
    descriptor.  */
 

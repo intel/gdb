@@ -68,6 +68,11 @@ void initialize_low ();
 
 extern bool server_waiting;
 
+/* Return true if GDB is waiting for the reply to a request that we are
+   handling.  */
+
+extern bool gdb_awaiting_reply ();
+
 extern bool disable_packet_R;
 extern bool disable_packet_vRun;
 extern bool disable_packet_vCont;
@@ -216,6 +221,10 @@ struct client_state
      are not supported with qRcmd and m packets, but are still supported
      everywhere else.  This is for backward compatibility reasons.  */
   bool error_message_supported = false;
+
+  /* If true then GDB accepts W.text warning packets ahead of the reply
+     to any packet.  */
+  bool warning_reply_supported = false;
 
   /* True if qXfer:libraries:read supports in-memory-library.  */
   bool in_memory_library_supported = false;

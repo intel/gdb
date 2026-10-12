@@ -83,6 +83,14 @@ bool server_waiting;
 
 static bool extended_protocol;
 static bool response_needed;
+
+/* See server.h.  */
+
+bool
+gdb_awaiting_reply ()
+{
+  return response_needed;
+}
 static bool exit_requested;
 
 /* --once: Exit after the first connection has closed.  */
@@ -2975,6 +2983,8 @@ handle_query (char *own_buf, int packet_len, int *new_packet_len_p)
 		}
 	      else if (feature == "error-message+")
 		cs.error_message_supported = true;
+	      else if (feature == "warning-reply+")
+		cs.warning_reply_supported = true;
 	      else if (feature == "unavailable+")
 		{
 		  /* GDB supports and wants TARGET_WAITKIND_UNAVAILABLE
@@ -4942,6 +4952,7 @@ captured_main (int argc, char *argv[])
       cs.vCont_supported = 0;
       cs.memory_tagging_feature = false;
       cs.error_message_supported = false;
+      cs.warning_reply_supported = false;
 
       remote_open (port);
 

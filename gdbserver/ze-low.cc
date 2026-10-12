@@ -1954,15 +1954,15 @@ int
 ze_target::attach (int pid)
 {
   if (!devices.empty ())
-    critical_error (0x02, _("Already attached."));
+    error (_("Already attached."));
 
   uint32_t hostpid = (uint32_t) pid;
   if ((int) hostpid != pid)
-    critical_error (0x02, _("Host process id is not supported."));
+    error (_("Host process id is not supported."));
 
   int ndevices = attach_to_devices (hostpid);
   if (ndevices == 0)
-    critical_error (0x02, _("No supported devices found."));
+    error (_("No supported devices found."));
 
   /* Let's check if we were able to attach to at least one device.  */
   int nattached = 0;
@@ -2032,7 +2032,7 @@ ze_target::attach (int pid)
     }
 
   if (nattached == 0)
-    critical_error (0x02, sstream.str ().c_str ());
+    error (_("%s"), sstream.str ().c_str ());
 
   /* In all-stop mode above, we interrupted the devices.  Now we make sure
      they come to a stop state.  So, we fetch events until no device has any

@@ -770,9 +770,13 @@ INTELGT_AUTO_ATTACH_GDBSERVER_GT_PATH is deprecated. Use INTELGT_AUTO_ATTACH_GDB
             " &" if async_mode else ""
         )
         DebugLogger.log(f"command: {attach_cmd}")
-        gdb.execute(
+        output = gdb.execute(
             f"with print thread-events off -- {attach_cmd}", False, capture_output
         )
+        # gdbserver-ze reports devices that it failed to attach to as
+        # warnings.  Do not suppress them, print them in YELLOW color.
+        if capture_output:
+            IntelgtErrorReport.print_captured_warnings(output)
 
     @DebugLogger.log_call
     def init_gt_inferiors(self):
@@ -821,10 +825,16 @@ Connection name '{connection}' not recognized."""
                 self.handle_error(host_inf)
                 IntelgtErrorReport.exit_intelgt_session("Received ctrl-c interrupt.")
             except gdb.error as ex:
+                self.handle_error(host_inf)
+                # The output that the failed command printed, e.g. the
+                # warning about each device that could not be attached.
+                output = getattr(ex, "output", "")
                 # If auto attach fails due to uninitialized context, it
                 # should be retried by setting up the hook bp.
-                self.handle_error(host_inf)
-                if "attempting to attach too early" not in str(ex):
+                if "attempting to attach too early" not in output.lower():
+                    # Show the warnings, but not when retrying, they would
+                    # be repeated every time.
+                    IntelgtErrorReport.print_captured_warnings(output)
                     IntelgtErrorReport.exit_intelgt_session(exception=ex)
             finally:
                 # Ensure the 'suppress-cli-notifications' is reset on errors.

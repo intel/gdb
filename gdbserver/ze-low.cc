@@ -502,9 +502,9 @@ ze_attach (ze_device_info *device)
   if (device->session != nullptr)
     error (_("Already attached to %s."), device->properties.name);
 
-  device->debug_attach_state = zetDebugAttach (device->handle, &device->config,
-					       &device->session);
-  switch (device->debug_attach_state)
+  ze_result_t status = zetDebugAttach (device->handle, &device->config,
+					&device->session);
+  switch (status)
     {
     case ZE_RESULT_SUCCESS:
       if (device->session == nullptr)
@@ -532,7 +532,7 @@ ze_attach (ze_device_info *device)
 
     default:
       error (_("Failed to attach to %s (%x)."), device->properties.name,
-	     device->debug_attach_state);
+	     status);
     }
 }
 
@@ -1434,7 +1434,7 @@ ze_target::attach_to_device (uint32_t pid, ze_device_handle_t device)
     }
   catch (const gdb_exception_error &except)
     {
-      warning ("%s", except.what ());
+      send_warning_reply (_("Device %lu: %s"), ordinal, except.what ());
     }
 
   /* Add the device even if we were not able to attach to allow attempting to
@@ -1964,75 +1964,39 @@ ze_target::attach (int pid)
   if (ndevices == 0)
     error (_("No supported devices found."));
 
-  /* Let's check if we were able to attach to at least one device.  */
+  /* Let's check if we were able to attach to at least one device.
+     attach_to_device already warned about the devices that we failed
+     to attach to.  */
   int nattached = 0;
-  std::stringstream sstream;
-  sstream << "Failed to attach to any device.";
   for (ze_device_info *device : devices)
     {
       gdb_assert (device != nullptr);
-      switch (device->debug_attach_state)
+      if (device->session == nullptr)
+	continue;
+
+      /* GDB (and higher layers of gdbserver) expects threads stopped on
+	 attach in all-stop mode.  In non-stop mode, GDB explicitly
+	 sends a stop request.  */
+      if (!non_stop)
 	{
-	case ZE_RESULT_SUCCESS:
-	  if (device->session == nullptr)
+	  device->process->for_each_thread ([this] (thread_info *tp)
 	    {
-	      sstream << "\nDevice " << device->ordinal << " ["
-		      << device->properties.name << "] : "
-		      << "failed to initialize debug session";
-	      continue;
-	    }
+	      ze_set_resume_state (tp, resume_stop);
+	      bool should_stop = ze_prepare_for_stopping (tp);
+	      gdb_assert (should_stop);
+	    });
 
-	  /* GDB (and higher layers of gdbserver) expects threads stopped on
-	     attach in all-stop mode.  In non-stop mode, GDB explicitly
-	     sends a stop request.  */
-	  if (!non_stop)
-	    {
-	      device->process->for_each_thread ([this] (thread_info *tp)
-		{
-		  ze_set_resume_state (tp, resume_stop);
-		  bool should_stop = ze_prepare_for_stopping (tp);
-		  gdb_assert (should_stop);
-		});
-
-	      ze_device_thread_t all = ze_thread_id_all ();
-	      ze_interrupt (*device, all);
-	    }
-
-	  nattached += 1;
-	  break;
-	case ZE_RESULT_NOT_READY:
-	  sstream << "\nDevice " << device->ordinal << " ["
-		  << device->properties.name << "] : "
-		  << "attempting to attach too early";
-	  break;
-	case ZE_RESULT_ERROR_UNSUPPORTED_FEATURE:
-	  sstream << "\nDevice " << device->ordinal << " ["
-		  << device->properties.name << "] : "
-		  << "attaching is not supported";
-	  break;
-	case ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS:
-	  sstream << "\nDevice " << device->ordinal << " ["
-		  << device->properties.name << "] : "
-		  << "attaching is not permitted";
-	  break;
-	case ZE_RESULT_ERROR_NOT_AVAILABLE:
-	  sstream << "\nDevice " << device->ordinal << " ["
-		  << device->properties.name << "] : "
-		  << "a debugger is already attached";
-	  break;
-	default:
-	  sstream << "\nDevice " << device->ordinal << " ["
-		  << device->properties.name << "] : "
-		  << "failed to attach with error code '"
-		  << std::hex << device->debug_attach_state
-		  << std::resetiosflags (std::ios::basefield)
-		  << "'";
-	  break;
+	  ze_device_thread_t all = ze_thread_id_all ();
+	  ze_interrupt (*device, all);
 	}
+
+      nattached += 1;
     }
 
+  /* The auto-attach script retries if a device warned that we
+     attached too early.  */
   if (nattached == 0)
-    error (_("%s"), sstream.str ().c_str ());
+    error (_("Failed to attach to any device."));
 
   /* In all-stop mode above, we interrupted the devices.  Now we make sure
      they come to a stop state.  So, we fetch events until no device has any

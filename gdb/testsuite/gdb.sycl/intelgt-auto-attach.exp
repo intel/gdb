@@ -362,6 +362,67 @@ proc step_over_auto_attach {device} {
     }
 }
 
+# Check that a device that fails to attach is reported as a warning.
+# Occupy the first device with a separate gdbserver-ze before
+# auto-attach is triggered.  Debugging one tile of a card occupies the
+# whole card, so auto-attach reports the occupied card's devices with a
+# warning, whatever the device hierarchy and the number of cards.  Only
+# the warning is checked.
+
+proc run_occupied_device_scenario {device} {
+    if {![sycl_start $device]} {
+	return
+    }
+
+    # oneAPI Level Zero is initialized at this point, but auto-attach has not
+    # been triggered yet.
+    set auto_attach_line [gdb_get_line_number "toy-kernel"]
+    gdb_breakpoint $auto_attach_line {temporary}
+    gdb_continue_to_breakpoint "auto attach line" \
+	".*$::srcfile:$auto_attach_line.*"
+
+    # ZE_AFFINITY_MASK of the other gdbserver-ze selects from all
+    # devices, so take the first device from the user's mask, if any.
+    if {[info exists ::env(ZE_AFFINITY_MASK)]
+	&& $::env(ZE_AFFINITY_MASK) ne ""} {
+	set first_device [lindex [split $::env(ZE_AFFINITY_MASK) ","] 0]
+    } else {
+	set first_device 0
+    }
+
+    # Do not use "remote_spawn host", it would replace GDB's spawn id.
+    set host_pid [get_host_pid]
+    set other_id [remote_spawn target \
+		      "env ZE_AFFINITY_MASK=$first_device\
+		       gdbserver-ze --once --attach :0 $host_pid"]
+    set listening 0
+    gdb_test_multiple "" "attach other gdbserver-ze to the first device" {
+	-i $other_id -re "Listening on port $::decimal" {
+	    set listening 1
+	    pass $gdb_test_name
+	}
+    }
+
+    if {!$listening} {
+	kill_wait_spawned_process $other_id
+	return
+    }
+
+    # The auto-attach script prints the warnings in color, so allow
+    # anything around the warning text.
+    set fill "\[^\r\n\]*"
+    set warning_re [string cat \
+			"warning: Device $::decimal: Someone is already" \
+			" attached to $fill\r\n"]
+    gdb_test_multiple "continue" "warn about the occupied device" {
+	-re $warning_re {
+	    pass $gdb_test_name
+	}
+    }
+
+    kill_wait_spawned_process $other_id
+}
+
 foreach device $sycl_device_list {
 
     sycl_with_intelgt_lock $device {
@@ -435,6 +496,12 @@ foreach device $sycl_device_list {
 		clean_restart ${testfile}
 		run_to_end_autoattach_check_errors $device $quit $env_value
 	    }
+	}
+
+	# Test that a device that failed to attach is reported as a warning.
+	with_test_prefix "occupied_device" {
+	    clean_restart ${testfile}
+	    run_occupied_device_scenario $device
 	}
     }
 }

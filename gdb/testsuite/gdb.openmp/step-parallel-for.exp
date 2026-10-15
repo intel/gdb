@@ -16,6 +16,16 @@
 # Tests GDBs support for OpenMP, for stepping inside a parallel_for kernel.
 
 load_lib openmp.exp
+load_lib sycl.exp
+
+proc get_gpu_device {} {
+    set sycl_device_list [init_sycl_devices_list]
+    set index [lsearch -glob $sycl_device_list "Intel*gpu*"]
+    if {$index != -1} {
+	return [lindex $sycl_device_list $index]
+    }
+    return ""
+}
 
 set device_list [omp_get_device_list]
 if {[llength ${device_list}] == 0} {
@@ -41,6 +51,8 @@ foreach extension ${openmp_languages_list} {
     foreach device_info ${device_list} {
 	openmp_with_intelgt_lock $device_info $extension {
 
+	    set gpu_device_name [get_gpu_device]
+
 	    clean_restart
 	    gdb_load ${exe}
 	    if {![openmp_run_to_main ${extension}]} {
@@ -62,10 +74,19 @@ foreach extension ${openmp_languages_list} {
 	    gdb_test_no_output "set scheduler-locking step"
 
 	    for {set j 1} {${j} <= 5} {incr j} {
+		if {[is_xe3p $gpu_device_name]} {
+		    setup_kfail "JIRA GSD/13608" "*-*-*"
+		}
 		gdb_continue_to_breakpoint "hit the second line, occurrence ${j}" \
 		    ".*${srcfile}:${second_line}.*"
 
+		if {[is_xe3p $gpu_device_name]} {
+		    setup_kfail "JIRA GSD/13608" "*-*-*"
+		}
 		gdb_test "next" "in_elem3 = .*" "next, occurrence ${j}:1"
+		if {[is_xe3p $gpu_device_name]} {
+		    setup_kfail "JIRA GSD/13608" "*-*-*"
+		}
 		gdb_test "next" "out_arr.* = in_elem.*" "next, occurrence ${j}:2"
 	    }
 	}

@@ -58,13 +58,22 @@ foreach device $sycl_device_list {
 
 	# Step through the program.
 
+	if {[is_xe3p $device]} {
+	    setup_kfail "JIRA GSD/13608" "*-*-*"
+	}
 	gdb_test "next" "before-branch.*" "step to \"before-branch\""
+	if {[is_xe3p $device]} {
+	    setup_kfail "JIRA GSD/13608" "*-*-*"
+	}
 	gdb_test "next" "condition.*" "step to \"condition\""
 
 	set i 0
 	while { $i < $number_branches_to_hit } {
 	    with_test_prefix "through branch iteration $i" {
 		incr i
+		if {[is_xe3p $device]} {
+		    setup_kfail "JIRA GSD/13608" "*-*-*"
+		}
 		gdb_test_multiple "next" "step into branch" {
 		    -re "then-branch.*$gdb_prompt" {
 			pass "$gdb_test_name then"

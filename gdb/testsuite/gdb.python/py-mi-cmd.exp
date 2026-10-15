@@ -68,10 +68,17 @@ mi_gdb_test "-pycmd bk2" \
     "\\^error,msg=\"Error occurred in Python: non-string object used as key: 1\"" \
     "-pycmd bk2"
 
+# With python <= 3.14.
+set re_bk3_1 "__repr__ returned non-string \\(type BadKey\\)"
+
+# With python >= 3.15.
+set re_bk3_2 "ReallyBadKey\\.__repr__\\(\\) must return a str, not BadKey"
+
+set re_bk3 "(?:$re_bk3_1|$re_bk3_2)"
 mi_gdb_test "-pycmd bk3" \
     [multi_line \
-	 "&\"TypeError.*: __repr__ returned non-string \\(type BadKey\\)..\"" \
-	 "\\^error,msg=\"Error occurred in Python: __repr__ returned non-string \\(type BadKey\\)\""] \
+	 "&\"TypeError.*: $re_bk3..\"" \
+	 "\\^error,msg=\"Error occurred in Python: $re_bk3\""] \
     "-pycmd bk3"
 
 mi_gdb_test "-pycmd tpl" \

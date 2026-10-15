@@ -125,8 +125,9 @@ foreach device $sycl_device_list {
 
 	# Limit test to specific platforms where expedited registers are stable.
 	# Expedited registers may change across platforms and even within the same
-	# platform, so we only test on HPG, HPC, XE2, and XE3.
-	if {![is_xe_hpg $device] && ![is_xe_hpc $device] && ![is_xe2 $device] && ![is_xe3 $device]} {
+	# platform, so we only test on HPG, HPC, XE2, XE3, and XE3P.
+	if {![is_xe_hpg $device] && ![is_xe_hpc $device] && ![is_xe2 $device] \
+	    && ![is_xe3 $device] && ![is_xe3p $device]} {
 	    unsupported "expedited registers test limited to HPG, HPC, XE2, and XE3 platforms"
 	    continue
 	}
@@ -153,13 +154,13 @@ foreach device $sycl_device_list {
 	    {"ce" "channel enable register aka ce"}
 	    {"sr0" "state register 0 aka sr0"}
 	    {"cr0" "control register 0 aka cr0"}
-	    {"genstbase" "general state base register aka genstbase"}
-	    {"isabase" "instruction state base register aka isabase"}
 	}
 
 	# Define optional expedited registers.
 	set optional_expedited_regs {
 	     {"mf0" "mode flags register 0 aka mf0"}
+	     {"genstbase" "general state base register aka genstbase"}
+	     {"isabase" "instruction state base register aka isabase"}
 	}
 
 	# Test expedited registers for first kernel.

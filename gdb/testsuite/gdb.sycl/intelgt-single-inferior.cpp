@@ -63,21 +63,7 @@ main (int argc, char *argv[])
   sycl::queue q {get_sycl_queue (argc, argv)};
   auto device = q.get_device ();
 
-  auto numSlices
-    = device.get_info<sycl::ext::intel::info::device::gpu_slices> ();
-  auto numSubslicesPerSlice
-    = device.get_info<sycl::ext::intel::info::device
-      ::gpu_subslices_per_slice> ();
-  auto numEUsPerSubslice
-    = device.get_info<sycl::ext::intel::info::device
-      ::gpu_eu_count_per_subslice> ();
-  auto numThreadsPerEU
-    = device.get_info<sycl::ext::intel::info::device
-      ::gpu_hw_threads_per_eu> ();
-  const uint32_t num_cores
-    = (numSlices * numSubslicesPerSlice * numEUsPerSubslice);
-
-  size_t DIM0 = num_cores * num_cores;
+  size_t DIM0 = 128;
 
   int *in = sycl::malloc_shared<int> (DIM0, q);
   int *out = sycl::malloc_shared<int> (DIM0, q);

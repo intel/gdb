@@ -332,7 +332,7 @@ i387_cache_to_xsave (struct regcache *regcache, void *buf)
 	  memset (fp->tiledata_space (), 0, 8192);
 	}
 
-      if (amd64 && (clear_bv & X86_XSTATE_APX_F) != 0)
+     if (amd64 && (clear_bv & X86_XSTATE_APX_F) != 0)
 	for (i = 0; i < num_apx_registers; i++)
 	  memset (fp->apx_space () + i * 8, 0, 8);
     }
@@ -513,7 +513,7 @@ i387_cache_to_xsave (struct regcache *regcache, void *buf)
     }
 
   /* Check if any APX registers are changed.  */
-  if (amd64 && (x86_xstate_bv & X86_XSTATE_APX_F) != 0)
+  if (amd64 && (x86_xstate_bv & X86_XSTATE_APX_F)!= 0)
     {
       int r16_regnum = find_regno (regcache->tdesc, "r16");
 

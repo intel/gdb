@@ -87,15 +87,11 @@ foreach device $sycl_device_list {
 	# Read and write to START_PC address.
 
 	# First we read and save the value.
-	set old_value [get_integer_valueof "*(unsigned char*)$start_pc" -1]
+	set old_value [get_integer_valueof "*(unsigned char*)$start_pc" -1000]
 	verbose -log "Old value: $old_value"
-	gdb_assert {$old_value != -1}
+	gdb_assert {$old_value >= -128 && $old_value <= 127}
 	# Compute a new value which we will write.
-	if {$old_value == 255} {
-	    set new_value [expr $old_value - 1]
-	} else {
-	    set new_value [expr $old_value + 1]
-	}
+	set new_value [expr {$old_value == 0 ? 1 : 0}]
 	verbose -log "New value: $new_value"
 
 	# Write the new value.

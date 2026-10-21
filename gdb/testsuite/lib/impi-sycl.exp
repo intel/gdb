@@ -33,11 +33,13 @@ load_lib sycl.exp
 if {![info exists impi_gdb_output]} {
     array set impi_gdb_output {}
 }
-# impi_library_path is the path to IMPI libraries.
+# impi_library_path is the path to IMPI libraries.  Older IMPI versions
+# have them in lib/release, newer ones in lib.
 if {![info exists impi_library_path]} {
     set impi_library_path ""
     if {[info exists ::env(I_MPI_ROOT)]} {
 	set impi_library_path "ldflags=-L$::env(I_MPI_ROOT)/lib/release"
+	append impi_library_path " ldflags=-L$::env(I_MPI_ROOT)/lib"
     }
 }
 # whitespaces is a regexp which matches with a space or tab.

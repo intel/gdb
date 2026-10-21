@@ -113,9 +113,10 @@ class IntelgtErrorReport:
         """Highlight the error and give the option to user for ending the GPU
         Debugging session."""
         if exception:
-            # Color the exception message in YELLOW color for the better
-            # visibility of issue.
-            print(f"\033[93m{str(exception)}\033[93m")
+            # Color the exception message in RED color, like the error
+            # messages below, so that it stands out from the warnings,
+            # which are printed in YELLOW color.
+            print(f"\033[31m{str(exception)}\033[0m")
 
         # Print remaining error messages in RED color.
         print("\033[31m")
@@ -143,6 +144,14 @@ Continuing with GPU-debugging disabled.
             )
 
     @staticmethod
+    def print_captured_warnings(output):
+        """Print the warnings in OUTPUT, the captured output of a GDB
+        command, in YELLOW color."""
+        for line in output.splitlines():
+            if "warning:" in line:
+                print(f"\033[93m{line}\033[0m")
+
+    @staticmethod
     def execute_with_errorcapture(command, capture_output=True):
         """Run gdb.execute with to_string option set to True to capture the
         output from gdbserver.  In case of exception, highlight the error."""
@@ -150,9 +159,7 @@ Continuing with GPU-debugging disabled.
             output = gdb.execute(f"{command}", False, capture_output)
             # Do not suppress warnings, print them in YELLOW color.
             if capture_output:
-                for line in output.splitlines():
-                    if line.startswith("warning:"):
-                        print(f"\033[93m{line}\033[0m")
+                IntelgtErrorReport.print_captured_warnings(output)
             return True
         except gdb.error as gdb_exception:
             gdbserver_cmd = command.split("|")
@@ -816,10 +823,8 @@ Connection name '{connection}' not recognized."""
             except gdb.error as ex:
                 # If auto attach fails due to uninitialized context, it
                 # should be retried by setting up the hook bp.
-                if "attempting to attach too early" in str(ex):
-                    self.handle_error(host_inf)
-                else:
-                    self.handle_error(host_inf, details=str(ex))
+                self.handle_error(host_inf)
+                if "attempting to attach too early" not in str(ex):
                     IntelgtErrorReport.exit_intelgt_session(exception=ex)
             finally:
                 # Ensure the 'suppress-cli-notifications' is reset on errors.

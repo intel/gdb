@@ -45,7 +45,7 @@ main (int argc, char *argv[])
 	    int &local_ref = local_var;
 	    *local_ptr = 33; /* BP1.  */
 
-	    wg.parallel_for_work_item ([&] (sycl::h_item<1> wi)
+	    wg.parallel_for_work_item ([&] (auto wi)
 	      {
 		int generic_var = 421;
 		int private_var = 123;

@@ -36,7 +36,7 @@ main (int argc, char *argv[])
 	    = local_mem.get_multi_ptr<sycl::access::decorated::yes> ();
 	  mptr[0] = 42;
 
-	  wg.parallel_for_work_item ([&] (sycl::h_item<1> wi)
+	  wg.parallel_for_work_item ([&] (auto wi)
 	    {
 	      auto lptr = mptr.get ();
 	      short *gptr = lptr;

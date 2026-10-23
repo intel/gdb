@@ -42,7 +42,7 @@ main (int argc, char *argv[])
 	sycl::range<3> (l_items_1d, l_items_2d, l_items_3d),
 	[=] (sycl::group<3> group)
 	  {
-	    group.parallel_for_work_item ([&] (sycl::h_item<3> itemID)
+	    group.parallel_for_work_item ([&] (auto itemID)
 	      {
 		int localId0 = itemID.get_local_id (0); /* work-item-location */
 	      });

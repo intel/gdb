@@ -90,10 +90,10 @@ main (int argc, char *argv[])
 				   sycl::range<1> (L),
 				   [=] (sycl::group<1> wg)
 	{
-	  sycl::private_memory<sycl::id<1>> pgid (wg);
+	  sycl::id<1> pgid[L];
 	  uint16_t lcs;
 
-	  wg.parallel_for_work_item ([&] (sycl::h_item<1> wi)
+	  wg.parallel_for_work_item ([&] (auto wi)
 	    {
 	      sycl::id<1> gid = wi.get_global_id ();
 	      sycl::id<1> lid = wi.get_local_id ();
@@ -102,16 +102,16 @@ main (int argc, char *argv[])
 	      uint16_t cs = acs[lid].c;
 
 	      atmp[gid] = in;
-	      pgid (wi) = gid;
+	      pgid[lid.get (0)] = gid;
 	      lcs = cs;
 
 	      aops[0] += 1; /* bp.1 */
 	    });
 
-	  wg.parallel_for_work_item ([&] (sycl::h_item<1> wi)
+	  wg.parallel_for_work_item ([&] (auto wi)
 	    {
-	      sycl::id<1> gid = pgid (wi);
 	      sycl::id<1> lid = wi.get_local_id ();
+	      sycl::id<1> gid = pgid[lid.get (0)];
 
 	      uint16_t in = atmp[gid].a;
 	      uint16_t cs = lcs;

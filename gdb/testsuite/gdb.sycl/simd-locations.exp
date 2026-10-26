@@ -30,17 +30,20 @@ if {[build_executable "failed to compile $srcfile" \
     return -1
 }
 
+# GDB does not convert the sycl::id to an integer for the array
+# index, so use sycl::id::get.
+set pgid_expr {pgid[lid.get (0)]}
+
 proc test_bp_1 {device} {
     global decimal hex
 
     gdb_test "print wi" " = .*"
     gdb_test "print lid" " = .*"
 
-    # Call operator() explicitly to work around known limitations.
     set v1 ""
     set v2 "!"
-    gdb_test_multiple "p pgid.operator() (wi)" "p pgid.operator() (wi)" {
-	-re -wrap " = sycl::id& = ($decimal)" {
+    gdb_test_multiple "p $::pgid_expr" "p $::pgid_expr" {
+	-re -wrap " = sycl::id = ($decimal)" {
 	    set v1 $expect_out(1,string)
 	    pass $gdb_test_name
 	}
@@ -52,7 +55,7 @@ proc test_bp_1 {device} {
 	    pass $gdb_test_name
 	}
     }
-    gdb_assert {$v1 eq $v2} "pgid.operator() (wi) == gid"
+    gdb_assert {$v1 eq $v2} "$::pgid_expr == gid"
 
     gdb_test_expr_eq "ain\[gid\]" "in"
     gdb_test_expr_eq "acs\[lid\].c" "cs"
@@ -67,11 +70,10 @@ proc test_bp_2 {device {lane 0} } {
     gdb_test "print wi" " = .*"
     gdb_test "print lid" " = .*"
 
-    # Call operator() explicitly to work around known limitations.
     set v1 ""
     set v2 "!"
-    gdb_test_multiple "p pgid.operator() (wi)" "p pgid.operator() (wi)" {
-	-re -wrap " = sycl::id& = ($decimal)" {
+    gdb_test_multiple "p $::pgid_expr" "p $::pgid_expr" {
+	-re -wrap " = sycl::id = ($decimal)" {
 	    set v1 $expect_out(1,string)
 	    pass $gdb_test_name
 	}
@@ -84,7 +86,7 @@ proc test_bp_2 {device {lane 0} } {
 	}
     }
 
-    gdb_assert {$v1 eq $v2} "pgid.operator() (wi) == gid"
+    gdb_assert {$v1 eq $v2} "$::pgid_expr == gid"
 
     if {[require_sycl_device $device "gpu" "Intel*"]} {
 	setup_kfail "JIRA IGDB/4643" "*-*-*"

@@ -5532,18 +5532,19 @@ intelgt_lane_re_enable_pc (gdbarch *gdbarch, thread_info *th, int lane)
     case intelgt::XE_HP:
     case intelgt::XE_HPG:
     case intelgt::XE_HPC:
-    case intelgt::XE3P_XPC:
       return {};
 
     case intelgt::XE2:
     case intelgt::XE3:
+    case intelgt::XE3P_XPC:
       {
 	gdb_assert (lane < 32);
 
 	/* Re-enable PC can be derived from FC registers.
 	   From FC0 (or FC1) we read the tag IP of the given LANE, which
-	   is located at FC0.[l][0:28] (or FC1.[l%16][0:28] if LANE > 15),
-	   then adjust it with ISABASE.  */
+	   is located at FC0.<LANE>[28:0] (or FC1.<LANE % 16>[28:0]
+	   if LANE > 15), then adjust it with ISABASE or DBG0.2 depending on
+	   whether heapless mode is enabled.  */
 	intelgt_gdbarch_data *data = get_intelgt_gdbarch_data (gdbarch);
 	int fc_regnum = (lane < 16) ? data->fc0_regnum : data->fc1_regnum;
 	if (fc_regnum == -1)
@@ -5551,13 +5552,27 @@ intelgt_lane_re_enable_pc (gdbarch *gdbarch, thread_info *th, int lane)
 
 	uint32_t tag_ip = 0x0;
 	regcache *regcache = get_thread_regcache (th);
+	const char *error_msg = _("Cannot compute re-enable PC");
 	intelgt_read_register_part (regcache, fc_regnum,
 				    (lane % 16) * sizeof (uint32_t),
 				    sizeof (uint32_t),
 				    (gdb_byte *) &tag_ip,
-				    _("Cannot compute re-enable PC"));
-	CORE_ADDR re_enable_pc
-	  = intelgt_get_isabase (regcache) + (CORE_ADDR) (tag_ip << 3);
+				    error_msg);
+
+	CORE_ADDR addr_base = 0x0;
+	if (is_heapless (regcache))
+	  {
+	    uint32_t dbg0_2 = 0u;
+	    intelgt_read_register_part (regcache, data->dbg0_regnum,
+					2 * sizeof (uint32_t),
+					sizeof (uint32_t),
+					(gdb_byte *) &dbg0_2, error_msg);
+	    addr_base = ((CORE_ADDR) dbg0_2) << 32;
+	  }
+	else
+	  addr_base = intelgt_get_isabase (regcache);
+
+	CORE_ADDR re_enable_pc = addr_base + (CORE_ADDR) (tag_ip << 3);
 
 	/* Typically, this points to the join instruction, where all lanes
 	   are inactive, but that's okay!  In infrun we would keep going

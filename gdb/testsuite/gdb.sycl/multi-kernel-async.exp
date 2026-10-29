@@ -48,6 +48,9 @@ foreach device $sycl_device_list {
 	# Check that we stop inside the kernels and the host, regardless of
 	# the order.
 	for {set i 1} {$i <= 3} {incr i} {
+	    if {[is_xe_hpc $device]} {
+		setup_kfail "JIRA IGDB/6767" "*-*-*"
+	    }
 	    gdb_test_multiple "continue" "continue $i" {
 		-re "breakpoint .*$srcfile:$kernel_1.*$gdb_prompt" {
 		    pass $gdb_test_name

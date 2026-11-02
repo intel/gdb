@@ -303,6 +303,12 @@ return value is @code{None}.  If @var{to_string} is @code{True}, the
 @value{GDBN} virtual terminal will be temporarily set to unlimited width
 and height, and its pagination will be disabled; @pxref{Screen Size}.
 
+If @var{to_string} is @code{True} and @var{command} fails, the output
+that @var{command} produced before it failed is not lost: the exception
+that @code{gdb.execute} raises has an @code{output} attribute holding
+it as a string, for example the warnings that were printed before the
+error.
+
 When @var{styling} is @code{True}, the output, whether sent to
 standard output, or to a string, will have styling applied, if
 @value{GDBN}'s standard output supports styling, and @kbd{show style

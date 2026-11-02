@@ -654,6 +654,30 @@ gdbpy_host_charset (PyObject *self, PyObject *args)
   return PyUnicode_Decode (cset, strlen (cset), host_charset (), NULL);
 }
 
+/* Set the "output" attribute of the pending Python exception to OUTPUT,
+   the output that a command printed before it failed.  Any error while
+   doing so is ignored, the pending exception is kept.  */
+
+static void
+gdbpy_set_exception_output (const std::string &output)
+{
+  gdbpy_err_fetch fetched_error;
+  gdbpy_ref<> value = fetched_error.value ();
+
+  if (value != nullptr)
+    {
+      gdbpy_ref<> output_obj (PyUnicode_Decode (output.c_str (),
+						output.size (),
+						host_charset (), nullptr));
+      if (output_obj == nullptr
+	  || PyObject_SetAttrString (value.get (), "output",
+				     output_obj.get ()) < 0)
+	PyErr_Clear ();
+    }
+
+  fetched_error.restore ();
+}
+
 /* A Python function which evaluates a string using the gdb CLI.  */
 
 static PyObject *
@@ -777,9 +801,13 @@ execute_gdb_command (PyObject *self, PyObject *args, PyObject *kw)
 	       the scoped_disable_styling disabled styling, or the user
 	       has globally disabled styling, then the output will not be
 	       styled.  */
-	    to_string_res
-	      = execute_control_commands_to_string (lines.get (), from_tty,
-						    true);
+	    /* Use execute_fn_to_string directly: it stores the output in
+	       TO_STRING_RES even if the command throws, so that it can
+	       still be passed to Python below.  */
+	    execute_fn_to_string (to_string_res, [&] ()
+	      {
+		execute_control_commands (lines.get (), from_tty);
+	      }, true);
 	  }
 	else
 	  execute_control_commands (lines.get (), from_tty);
@@ -796,6 +824,15 @@ execute_gdb_command (PyObject *self, PyObject *args, PyObject *kw)
 	 convert the exception and continue back in Python, we should
 	 re-enable stdin here.  */
       async_enable_stdin ();
+
+      if (to_string)
+	{
+	  gdbpy_convert_exception (except);
+	  /* Do not lose what the command printed before it failed.  */
+	  gdbpy_set_exception_output (to_string_res);
+	  return nullptr;
+	}
+
       return gdbpy_handle_gdb_exception (nullptr, except);
     }
 

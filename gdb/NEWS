@@ -275,6 +275,10 @@ qXfer:features:read:target.xml
 
   ** Added the new event gdb.post_attach.
 
+  ** When gdb.execute is called with to_string=True and the command
+     fails, the exception it raises now has an 'output' attribute that
+     holds the output the command produced before it failed.
+
   ** gdb.Breakpoint can now create signal catchpoints, by passing
      gdb.BP_CATCHPOINT as the type and a spec like "signal SIGSEGV".
      Together with the 'internal' argument, this allows creating

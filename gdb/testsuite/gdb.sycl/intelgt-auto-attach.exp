@@ -414,6 +414,9 @@ proc run_occupied_device_scenario {device} {
     set warning_re [string cat \
 			"warning: Device $::decimal: Someone is already" \
 			" attached to $fill\r\n"]
+    if {([is_xe2 $device] || [is_xe3 $device])} {
+	setup_kfail "JIRA GSD/14086" "*-*-*"
+    }
     gdb_test_multiple "continue" "warn about the occupied device" {
 	-re $warning_re {
 	    pass $gdb_test_name

@@ -70,8 +70,6 @@ public:
   void detach (inferior *inf, int from_tty) override
   { record_detach (this, inf, from_tty); }
 
-  void disconnect (const char *, int) override;
-
   void mourn_inferior () override
   { record_mourn_inferior (this); }
 
@@ -435,21 +433,6 @@ record_btrace_target::stop_recording ()
       curr->set_stop_pc (regcache_read_pc (get_thread_regcache (curr)));
       print_stack_frame (get_selected_frame (), 1, SRC_AND_LOC, 1);
     }
-}
-
-/* The disconnect method of target record-btrace.  */
-
-void
-record_btrace_target::disconnect (const char *args,
-				  int from_tty)
-{
-  struct target_ops *beneath = this->beneath ();
-
-  /* Do not stop recording, just clean up GDB side.  */
-  current_inferior ()->unpush_target (this);
-
-  /* Forward disconnect.  */
-  beneath->disconnect (args, from_tty);
 }
 
 /* The close method of target record-btrace.  */

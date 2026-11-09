@@ -85,6 +85,16 @@ struct ParallelFor
     }
 };
 
+extern "C" SYCL_EXTERNAL
+SYCL_EXT_ONEAPI_FUNCTION_PROPERTY (
+  (sycl::ext::oneapi::experimental::nd_range_kernel<1>))
+void free_parallel_for (int i) /* kernel.free_parallel_for */
+{ /* kernel.free_parallel_for */
+  int a = 0; /* kernel.free_parallel_for */
+
+  int b = i; /* kernel.10 */
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -106,8 +116,14 @@ main (int argc, char *argv[])
     });
   queue.wait ();
 
-  ParallelFor parallel_for;
   sycl::nd_range<1> range {2, 1};
+  sycl::ext::oneapi::experimental::nd_launch
+    (queue, range,
+     sycl::ext::oneapi::experimental::kernel_function<free_parallel_for>,
+     42);
+  queue.wait ();
+
+  ParallelFor parallel_for;
   for (int i = 0; i < 2; i++)
     {
       queue.parallel_for (range, parallel_for);

@@ -81,6 +81,7 @@ foreach device $sycl_device_list {
 	set kernel_7 [gdb_get_line_number "kernel.7"]
 	set kernel_8 [gdb_get_line_number "kernel.8"]
 	set kernel_9 [gdb_get_line_number "kernel.9"]
+	set kernel_10 [gdb_get_line_number "kernel.10"]
 
 	# The user-defined kernel function is wrapped by an actual kernel
 	# provided by the compiler when offloading to a device, so the
@@ -169,6 +170,15 @@ foreach device $sycl_device_list {
 
 	    gdb_continue_to_breakpoint "host.3" ".*host.3.*"
 	    gdb_continue_to_breakpoint "lambda.1" ".*lambda.1.*"
+	}
+
+	with_test_prefix "free-function parallel_for" {
+	    gdb_breakpoint $srcfile:free_parallel_for {*}"message temporary"
+	    gdb_breakpoint $srcfile:$kernel_10 {message}
+
+	    gdb_continue_to_breakpoint "kernel.free_parallel_for"
+	    gdb_continue_to_breakpoint "kernel.10.1" ".*kernel.10.*"
+	    gdb_continue_to_breakpoint "kernel.10.2" ".*kernel.10.*"
 	}
 
 	with_test_prefix "parallel_for" {

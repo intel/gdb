@@ -3456,7 +3456,7 @@ thread_command (const char *tidstr, int from_tty)
 	      else if (tp->has_simd_lanes ())
 		{
 		  if (tp->is_active ())
-		    lane_mask = 1 << tp->current_simd_lane ();
+		    lane_mask = (lanes_mask_t) 1 << tp->current_simd_lane ();
 		  else
 		    status_note = " (inactive)";
 		}

@@ -5833,7 +5833,7 @@ bpstat_check_breakpoint_conditions (bpstat *bs, thread_info *thread)
       return;
     }
 
-  unsigned int lanes_mask = thread->active_simd_lanes_mask ();
+  lanes_mask_t lanes_mask = thread->active_simd_lanes_mask ();
 
   if (lanes_mask != 0x0)
     {
@@ -5843,7 +5843,7 @@ bpstat_check_breakpoint_conditions (bpstat *bs, thread_info *thread)
 	{
 	  /* If the breakpoint is set for a specific lane, mask all other
 	     lanes.  */
-	  lanes_mask &= (0x1 << b->simd_lane_num);
+	  lanes_mask &= ((lanes_mask_t) 1 << b->simd_lane_num);
 	}
     }
   else if (thread->has_simd_lanes ()
@@ -5974,7 +5974,7 @@ bpstat_check_breakpoint_conditions (bpstat *bs, thread_info *thread)
 		  });
 
 	      scoped_restore_current_simd_lane restore_lane {thread};
-	      unsigned int condition_mask = 0x0;
+	      lanes_mask_t condition_mask = 0x0;
 
 	      /* Evaluate the condition for all SIMD lanes which might have
 		 caused the stop.  */
@@ -5984,7 +5984,7 @@ bpstat_check_breakpoint_conditions (bpstat *bs, thread_info *thread)
 		  if (breakpoint_cond_eval (cond))
 		    {
 		      /* Unmask the lane if the condition is true.  */
-		      condition_mask = condition_mask | (0x1 << lane);
+		      condition_mask |= (lanes_mask_t) 1 << lane;
 		    }
 
 		  return true;
@@ -7030,10 +7030,10 @@ print_one_breakpoint_location (struct breakpoint *b,
       else
 	{
 	  struct thread_info *thr = find_thread_global_id (b->thread);
-	  unsigned int lane_mask = 0x0;
+	  lanes_mask_t lane_mask = 0x0;
 
 	  if (b->simd_lane_num >= 0)
-	    lane_mask = 1 << b->simd_lane_num;
+	    lane_mask = (lanes_mask_t) 1 << b->simd_lane_num;
 
 	  uiout->field_fmt ("thread", "%s", print_thread_id (thr, lane_mask));
 	}

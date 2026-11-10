@@ -1524,7 +1524,7 @@ print_thread_row (ui_out *uiout, const info_threads_opts &opts,
 
   ui_out_emit_tuple tuple_emitter (uiout, NULL);
 
-  unsigned int display_mask = 0x0;
+  lanes_mask_t display_mask = 0x0;
   int selected_lane = -1;
   if (tp->state == THREAD_STOPPED && tp->has_simd_lanes ())
     {
@@ -1601,7 +1601,7 @@ print_thread_row (ui_out *uiout, const info_threads_opts &opts,
 		 arguments at least for the first one.  The current lane will
 		 be set back by restore_lane.  */
 	      int bit = 0;
-	      while ((display_mask & (1 << bit)) == 0x0)
+	      while ((display_mask & ((lanes_mask_t) 1 << bit)) == 0x0)
 		bit++;
 	      tp->set_current_simd_lane (bit);
 	    }
@@ -1771,7 +1771,7 @@ print_thread_info_1 (struct ui_out *uiout, const char *requested_threads,
 	    unsigned int curr_th_col_width = 0;
 	    if (tp->has_simd_lanes ())
 	      {
-		unsigned int active_mask = tp->active_simd_lanes_mask ();
+		lanes_mask_t active_mask = tp->active_simd_lanes_mask ();
 		int selected_lane = -1;
 		if (tp->state == THREAD_STOPPED)
 		  selected_lane = tp->current_simd_lane ();
@@ -2213,13 +2213,13 @@ thread_try_catch_cmd (thread_info *thr, std::optional<int> ada_task,
     thr_header = string_printf (_("\nTask ID %d:\n"), *ada_task);
   else
     {
-      unsigned int lane_mask = 0;
+      lanes_mask_t lane_mask = 0;
 
       if (thr->has_simd_lanes () && thr->is_active ())
 	{
 	  /* Show lane information.  */
 	  int lane = thr->current_simd_lane ();
-	  lane_mask = 1 << lane;
+	  lane_mask = (lanes_mask_t) 1 << lane;
 	}
 
       thr_header = string_printf (_("\nThread %s (%s):\n"),
@@ -3447,7 +3447,7 @@ thread_command (const char *tidstr, int from_tty)
 	{
 	  struct thread_info *tp = inferior_thread ();
 	  std::string status_note = "";
-	  unsigned int lane_mask = 0;
+	  lanes_mask_t lane_mask = 0;
 
 	  if (tp->state == THREAD_STOPPED)
 	    {
@@ -3633,11 +3633,11 @@ print_selected_thread_frame (struct ui_out *uiout,
       else
 	{
 	  uiout->text ("[Switching to thread ");
-	  unsigned int lane_mask = 0;
+	  lanes_mask_t lane_mask = 0;
 	  bool is_active = tp->is_active ();
 
 	  if (tp->has_simd_lanes () && is_active)
-	    lane_mask = 1 << tp->current_simd_lane ();
+	    lane_mask = (lanes_mask_t) 1 << tp->current_simd_lane ();
 
 	  uiout->field_string ("new-thread-id",
 			       print_thread_id (tp, lane_mask));

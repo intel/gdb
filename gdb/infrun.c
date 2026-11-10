@@ -10205,9 +10205,9 @@ normal_stop ()
 		    return std::string {};
 		} ();
 
-	      unsigned int current_lane_mask = 0;
+	      lanes_mask_t current_lane_mask = 0;
 	      if (has_simd_lanes && (lanes_mask != 0x0))
-		current_lane_mask = 1 << current_simd_lane;
+		current_lane_mask = (lanes_mask_t) 1 << current_simd_lane;
 
 	      gdb_printf (_("[Switching to thread %s (%s%s)]\n"),
 			  print_thread_id (current_thread,

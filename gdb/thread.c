@@ -2456,14 +2456,14 @@ handle_exception_for_flags (thread_info *thr,
   if (!flags->silent)
     {
       std::string lane_info = "";
-      unsigned int lane_mask = 0;
+      lanes_mask_t lane_mask = 0;
 
       if (thr->has_simd_lanes () && thr->is_active ())
 	{
 	  /* Show lane information only for active threads.  */
 	  int lane = thr->current_simd_lane ();
 	  lane_info = " lane " + std::to_string (lane);
-	  lane_mask = 1 << lane;
+	  lane_mask = (lanes_mask_t) 1 << lane;
 	}
 
       if (!flags->quiet)

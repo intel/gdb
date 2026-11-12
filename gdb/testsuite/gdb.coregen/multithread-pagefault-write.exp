@@ -152,7 +152,6 @@ proc translate_error_capture {errorfile} {
 	}
     }
 
-    setup_kfail "JIRA GSD/10020" "*-*-*"
     gdb_assert {"$failed_threads" == "1"} "one thread had a pagfault"
 
     if {![gdb_assert {"$crash_reason_line" == "1"} "crash reason found"]
@@ -247,7 +246,6 @@ proc read_corefile {corefile} {
 
     # Crashing thread has local variable 'src'.
     gdb_test "thread 1"
-    setup_kfail "JIRA GSD/10020" "*-*-*"
     if {[gdb_test "print src" "= \\(int \\*\\) 0x0" "First thread crashed"]} {
 	# This is either non-crashing thread or thread didn't stop in 'fourth'.
 	# We cannot continue with this corefile.

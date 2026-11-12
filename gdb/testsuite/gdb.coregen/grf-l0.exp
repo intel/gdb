@@ -137,10 +137,7 @@ proc translate_error_capture {errorfile} {
     set crash_reason_line 0
     set translated_line 0
 
-    # Without the UMD fix for GSD-12355, translation fails due to missing SBA.
-    setup_kfail "JIRA GSD/12355" "*-*-*"
     if {[catch {set output [exec $::coregen_app \
-				     --log-level=2 \
 				     --output-path=$::output_path $errorfile \
 				     --all-active-threads=true]} \
 	       errmsg]} {
@@ -149,9 +146,6 @@ proc translate_error_capture {errorfile} {
 	return ""
     }
     verbose -log "Translate error capture:\n$output\n"
-    #  Translation succeeded -> KPASS when GSD-12355 is fixed.
-    pass "translate error captures"
-
     set lines [split $output "\n"]
     foreach line $lines {
 	if {[regexp {Crash reason\: page fault \@ } $line ]} {

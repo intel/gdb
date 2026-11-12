@@ -126,9 +126,6 @@ proc translate_error_capture {errorfile pf_threads} {
 
     # Translation parameter "--all-active-threads=false" ensures
     # that only failing threads are added in corefile.
-    # Without the IGC-fix in GSD-10020, translation may fail with
-    # message "No running thread with crash reason has been found".
-    setup_kfail "JIRA GSD/10020" "*-*-*"
     if {[catch {set output [exec $::coregen_app \
 				--log-level=2 \
 				--output-path=$::output_path $errorfile \
@@ -137,8 +134,6 @@ proc translate_error_capture {errorfile pf_threads} {
 	fail "translate error captures"
 	return ""
     }
-    #  Translation succeeded -> KPASS when GSD-10020 is fixed.
-    pass "translate error captures"
 
     verbose -log "Translate error capture:\n$output\n"
     set lines [split $output "\n"]
@@ -155,11 +150,7 @@ proc translate_error_capture {errorfile pf_threads} {
     }
 
     gdb_assert {$crash_reason_line == 1}
-    # Without the IGC-fix in GSD-10020, capture may have false-positives.
-    setup_kfail "JIRA GSD/10020" "*-*-*"
-    if {! [gdb_assert {$failing_threads == $pf_threads}] } {
-	return ""
-    }
+    gdb_assert {$failing_threads == $pf_threads}
 
     if {[gdb_assert {$translated_line == 1}]} {
 	return $corefile

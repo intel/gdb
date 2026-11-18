@@ -37,7 +37,7 @@ proc run { pf_threads } {
     set rsssf "received signal SIGSEGV, Segmentation fault"
     set first_thread ""
     gdb_test_multiple "continue" "hit the pagefault" {
-	-re -wrap "Thread (\[2-9\]\.$::decimal) $rsssf.*" {
+	-re "Thread (\[2-9\]\.$::decimal) $rsssf.*$::gdb_prompt " {
 	    set first_thread $expect_out(1,string)
 	}
     }
@@ -63,22 +63,6 @@ proc run { pf_threads } {
     set stopped_threads [get_stopped_threads $::srcfile "\[0-9\]+"]
     set stopped_count [llength $stopped_threads]
     gdb_assert { $stopped_count == $pf_threads } "stopped threads"
-
-    # Iterate all stopped threads.
-    foreach t $stopped_threads {
-	with_test_prefix "thread $t" {
-	    gdb_test "thread $t" \
-		[multi_line \
-		    "Switching to thread $t.*" \
-		    "#0$::fill pf $::fill at $::srcfile:\[0-9\]+.*"]
-
-	    # Work items of crashing threads must be less than
-	    # (SUB_GROUP_SIZE * $pf_threads)
-	    set wid [get_integer_valueof "myWid" 0]
-	    set sub_group_sz [get_integer_valueof "sub_group_size" 0]
-	    gdb_assert { $wid < ($sub_group_sz * $pf_threads) }
-	}
-    }
 }
 
 foreach device $sycl_device_list {

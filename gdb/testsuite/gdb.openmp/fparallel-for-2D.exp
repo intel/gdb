@@ -16,6 +16,7 @@
 # Tests GDBs support for OpenMP, for a parallel_for kernel on a 2D range.
 
 load_lib openmp.exp
+load_lib sycl.exp
 
 set device_list [omp_get_device_list]
 if {[llength ${device_list}] == 0} {
@@ -32,6 +33,8 @@ if {[build_executable "failed to compile ${srcfile}" \
 
 foreach device_info ${device_list} {
     openmp_with_intelgt_lock $device_info "f90" {
+
+	set gpu_device_name [omp_get_gpu_device]
 
 	clean_restart ${testfile}
 	if {![fortran_runto_main]} {
@@ -52,12 +55,12 @@ foreach device_info ${device_list} {
 	    ".*${srcfile}:${last_line}.*"
 	gdb_test "ptype in_arr" "type \\\= INTEGER\\\*4 \\\(128,64\\\)"
 	gdb_test "ptype out_arr" "type \\\= INTEGER\\\*4 \\\(64,128\\\)"
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA CMPLRLLVM/67138" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA IGC/11999" "*-*-*"
 	}
 	gdb_test "print in_arr(1,1)" "123"
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA CMPLRLLVM/67138" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA IGC/11999" "*-*-*"
 	}
 	gdb_test "print in_arr(1,2)" "124"
     }

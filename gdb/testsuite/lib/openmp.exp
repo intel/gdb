@@ -179,6 +179,25 @@ proc require_openmp_device {type} {
     return [expr { $env(LIBOMPTARGET_DEVICETYPE) eq $type }]
 }
 
+# Return the SYCL device entry (see init_sycl_devices_list) of the Intel
+# GPU if the current OpenMP device, selected via the
+# LIBOMPTARGET_DEVICETYPE env, is a GPU.  Otherwise return an empty
+# string.  The result can be passed to device checks like is_xe_hpg or
+# is_xe_hpc.  The caller must load sycl.exp.
+
+proc omp_get_gpu_device {} {
+    if {![require_openmp_device "GPU"]} {
+	return ""
+    }
+
+    set sycl_device_list [init_sycl_devices_list]
+    set index [lsearch -glob $sycl_device_list "Intel*gpu*"]
+    if {$index != -1} {
+	return [lindex $sycl_device_list $index]
+    }
+    return ""
+}
+
 # Initialize the environment for OpenMP offload according to input
 # device value.
 

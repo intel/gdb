@@ -16,6 +16,7 @@
 # Tests GDBs support for stepping into a kernel function.
 
 load_lib openmp.exp
+load_lib sycl.exp
 
 set device_list [omp_get_device_list]
 if {[llength ${device_list}] == 0} {
@@ -47,6 +48,8 @@ foreach extension ${openmp_languages_list} {
     foreach device_info ${device_list} {
 	openmp_with_intelgt_lock $device_info $extension {
 
+	    set gpu_device_name [omp_get_gpu_device]
+
 	    clean_restart
 	    gdb_load ${exe}
 	    if {![openmp_run_to_main ${extension}]} {
@@ -58,6 +61,10 @@ foreach extension ${openmp_languages_list} {
 	    gdb_breakpoint ${inside}
 	    gdb_continue_to_breakpoint "inside" ".*${srcfile}:${inside}.*"
 
+	    if {${extension} eq "f90" && ([is_xe_hpg $gpu_device_name]
+					  || [is_xe_hpc $gpu_device_name])} {
+		setup_xfail "JIRA GSD/12354" "*-*-*"
+	    }
 	    gdb_test "step" "first .* at .*" "step into function"
 
 	    gdb_test "continue" "${inferior_exited_re} normally].*" \

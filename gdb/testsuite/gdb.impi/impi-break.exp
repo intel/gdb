@@ -67,7 +67,7 @@ proc test_per_rank {rank device} {
 
     # Test that we actually hit the breakpoints.
     for {set i 1} {$i <= $num_kernel_locations} {incr i} {
-	if {[is_xe_hpg $device]} {
+	if {[is_xe_hpg $device] || [is_xe_hpc $device]} {
 	    setup_kfail "JIRA IGDB/5448" "*-*-*"
 	} elseif {$rank == 1 && [is_xe2 $device]} {
 	    setup_kfail "JIRA CMPLRLLVM/73229" "*-*-*"
@@ -75,7 +75,7 @@ proc test_per_rank {rank device} {
 	if {[gdb_test -prompt $::impi_gdb_prompt "continue" \
 		"\\\[$rank\\\]$fill$srcfile:$bp_locations_kernel($i).*" \
 		"continue to $bp_locations_kernel($i)"] != 0} {
-	    if {[is_xe_hpg $device]} {
+	    if {[is_xe_hpg $device] || [is_xe_hpc $device]} {
 		return 1
 	    }
 	}

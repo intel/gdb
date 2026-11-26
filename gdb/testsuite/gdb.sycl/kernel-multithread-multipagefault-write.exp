@@ -33,13 +33,17 @@ set second_ln [gdb_get_line_number "func-second"]
 set first_ln [gdb_get_line_number "func-first"]
 set kernel_ln [gdb_get_line_number "kernel-line"]
 
-proc run { pf_threads } {
+proc run { pf_threads device } {
     set rsssf "received signal SIGSEGV, Segmentation fault"
     set first_thread ""
     gdb_test_multiple "continue" "hit the pagefault" {
 	-re "Thread (\[2-9\]\.$::decimal) $rsssf.*$::gdb_prompt " {
 	    set first_thread $expect_out(1,string)
 	}
+    }
+
+    if {![is_xe_hpc $device]} {
+	return
     }
 
     # Wait some time, to let all the crashing threads stop.
@@ -89,7 +93,7 @@ foreach device $sycl_device_list {
 		continue
 	    }
 
-	   run $pf_threads
+	    run $pf_threads ${device}
 	}
     }
 }

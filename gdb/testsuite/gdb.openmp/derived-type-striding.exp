@@ -62,6 +62,7 @@ foreach device_info ${device_list} {
 	if { ${gcc_with_broken_stride} } { setup_kfail *-*-* gcc/92775 }
 	gdb_test "p point_mixed_dimension" "= \\\(3, 3, 3, 3\\\)"
 
+	setup_kfail "JIRA CMPLRLLVM/80129" "*-*-*"
 	gdb_test "p cloud_slice" " = \\\(\\\( x = 1, y = 2, z = 3 \\\)\\\)"
     }
 }

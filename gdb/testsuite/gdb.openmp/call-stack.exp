@@ -17,6 +17,7 @@
 # the kernel.
 
 load_lib openmp.exp
+load_lib sycl.exp
 
 set device_list [omp_get_device_list]
 if {[llength ${device_list}] == 0} {
@@ -33,6 +34,8 @@ if {[build_executable "failed to compile ${srcfile}" \
 
 foreach device_info ${device_list} {
     openmp_with_intelgt_lock $device_info "f90" {
+
+	set gpu_device_name [omp_get_gpu_device]
 
 	clean_restart ${testfile}
 	if {![fortran_runto_main]} {
@@ -69,6 +72,9 @@ foreach device_info ${device_list} {
 	gdb_breakpoint "${srcfile}:${inner_loc}"
 	gdb_continue_to_breakpoint "innermost-body" ".*${srcfile}:${inner_loc}.*"
 
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
+	}
 	# Limit the backtrace to 3 frames because frame #3
 	# and beyond are implementation-specific to the OpenMP runtime.
 	gdb_test "backtrace 3" [multi_line \
@@ -102,6 +108,9 @@ foreach device_info ${device_list} {
 	# Finish the function calls.
 	set value_returned "\r\nValue returned is $valnum_re = 180"
 
+	if {[require_openmp_device "GPU"]} {
+	    setup_kfail "JIRA IGDB/7491" "*-*-*"
+	}
 	gdb_test "finish" [multi_line \
 	    "Run till exit from #0 $fill second \\(x=20, y=9\\) $fill" \
 	    "${fill}first \\(num1=16, num2=3\\)${fill}" \
@@ -112,6 +121,9 @@ foreach device_info ${device_list} {
 	# 'middle_desc' to prevent error propagation.
 	set middle_desc "first .* at .*${srcfile}:$decimal"
 
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
+	}
 	gdb_test "backtrace 2" [multi_line \
 	    "#$decimal.* ${middle_desc}.*" \
 	    "#$decimal.* ${outer_desc}.*"] \
@@ -119,12 +131,18 @@ foreach device_info ${device_list} {
 
 	set value_returned "\r\nValue returned is $valnum_re = 210"
 
+	if {[require_openmp_device "GPU"]} {
+	    setup_kfail "JIRA IGDB/7491" "*-*-*"
+	}
 	gdb_test "finish" [multi_line \
 	    "Run till exit from #0 $fill first \\(num1=16, num2=3\\) $fill.*" \
 	    "${fill}MAIN__${fill}" \
 	    "${fill}${value_returned}"] \
 	    "finish the middle frame"
 
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
+	}
 	gdb_test "backtrace 1" "#0${fill} ${outer_desc}.*" \
 	    "backtrace, test 3"
 
@@ -159,6 +177,9 @@ foreach device_info ${device_list} {
 	gdb_breakpoint "${srcfile}:second"
 
 	gdb_continue_to_breakpoint "function 'second'" ".*"
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
+	}
 	gdb_test "backtrace 3" [multi_line \
 	    "#${decimal}.* second .*" \
 	    "#${decimal}.* ${middle_desc}.*" \

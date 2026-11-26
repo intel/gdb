@@ -17,6 +17,7 @@
 # the optimized kernel.
 
 load_lib openmp.exp
+load_lib sycl.exp
 
 set device_list [omp_get_device_list]
 if {[llength ${device_list}] == 0} {
@@ -33,6 +34,8 @@ if {[build_executable "failed to compile ${srcfile}" \
 
 foreach device_info ${device_list} {
     openmp_with_intelgt_lock $device_info "f90" {
+
+	set gpu_device_name [omp_get_gpu_device]
 
 	clean_restart "${testfile}"
 	if {![fortran_runto_main]} {
@@ -79,8 +82,10 @@ foreach device_info ${device_list} {
 	gdb_continue_to_breakpoint "break_at_fourth" \
 	    ".*fourth.*"
 
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA GSD/12638" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12638" "*-*-*"
+	} elseif {[is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
 	}
 	# Limit the backtrace to 5 frames because frame #5
 	# and beyond are implementation-specific to the OpenMP runtime.
@@ -97,13 +102,17 @@ foreach device_info ${device_list} {
 	# Test inlined function calls.
 	gdb_breakpoint $inlined_inner_loc
 
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA GSD/12638" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12638" "*-*-*"
+	} elseif {[is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
 	}
 	gdb_continue_to_breakpoint "inlined-body" ".*$inlined_inner_loc.*"
 
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA GSD/12638" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12638" "*-*-*"
+	} elseif {[is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
 	}
 	gdb_test "backtrace 3" [multi_line \
 				"#0${fill} $inlined_inner_desc" \
@@ -113,15 +122,15 @@ foreach device_info ${device_list} {
 
 	delete_breakpoints
 	gdb_breakpoint "${srcfile}:fourth"
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA GSD/12354" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
 	}
 	gdb_continue_to_breakpoint "second break_at_fourth" \
 	    ".*${fourth_loc}.*"
 
 	# Failing due to wrapper calls in call stack.
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA GSD/12354" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
 	}
 
 	gdb_test "backtrace 5" \
@@ -133,8 +142,8 @@ foreach device_info ${device_list} {
 		"#8${fill} MAIN__.* at .*"] \
 	    "second backtrace"
 
-	if {[require_openmp_device "GPU"]} {
-	    setup_kfail "JIRA GSD/12354" "*-*-*"
+	if {[is_xe_hpg $gpu_device_name] || [is_xe_hpc $gpu_device_name]} {
+	    setup_xfail "JIRA GSD/12354" "*-*-*"
 	}
 	gdb_test "continue" "${inferior_exited_re} normally].*" \
 	    "continue to end"

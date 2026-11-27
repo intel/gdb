@@ -129,7 +129,7 @@ save_vars { env(ZE_FLAT_DEVICE_HIERARCHY) } {
 
 	    with_test_prefix "rank all" {
 		# Activate all the ranks.
-		if {[is_xe_hpg $device]} {
+		if {[is_xe_hpg $device] || [is_xe_hpc $device]} {
 		    setup_kfail "JIRA IGDB/5448" "*-*-*"
 		}
 		if {[gdb_test -prompt $::impi_gdb_prompt "z all" ""] != 0} {

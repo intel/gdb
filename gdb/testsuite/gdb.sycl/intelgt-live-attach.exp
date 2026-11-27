@@ -144,6 +144,12 @@ foreach device $sycl_device_list {
 	    continue
 	}
 
+	if {[is_xe3p $device]} {
+	    kfail "JIRA IGDB/7495" "*-*-*"
+	    unsupported "test is disabled for XE3P devices"
+	    continue
+	}
+
 	if {![is_level_zero_debug_api]} {
 	    unsupported "test is aimed at Level-Zero Debug API only"
 	    continue

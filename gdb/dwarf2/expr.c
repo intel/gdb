@@ -2481,7 +2481,7 @@ dwarf_expr_context::execute_stack_op (const gdb_byte *op_ptr,
 	case DW_OP_INTEL_regval_bits:
 	  {
 	    uint8_t size = *op_ptr++;
-	    const ULONGEST off = value_as_long (fetch (0));
+	    const ULONGEST off = (ULONGEST) value_as_long (fetch (0));
 	    pop ();
 	    const LONGEST dwregnum = value_as_long (fetch (0));
 	    pop ();

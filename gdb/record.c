@@ -1,6 +1,7 @@
 /* Process record and replay target for GDB, the GNU debugger.
 
-   Copyright (C) 2008-2025 Free Software Foundation, Inc.
+   Copyright (C) 2008-2026 Free Software Foundation, Inc.
+   Copyright (C) 2025-2026 Intel Corporation.
 
    This file is part of GDB.
 

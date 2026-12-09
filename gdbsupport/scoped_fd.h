@@ -1,6 +1,7 @@
 /* scoped_fd, automatically close a file descriptor
 
    Copyright (C) 2018-2026 Free Software Foundation, Inc.
+   Copyright (C) 2026 Intel Corporation.
 
    This file is part of GDB.
 
